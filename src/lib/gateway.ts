@@ -231,6 +231,71 @@ export function getUpstreamEngineStatus(): UpstreamEngineStatus {
 }
 
 /**
+ * Mengembalikan origin domain upstream tanpa akhiran `/v1` atau `/v1beta` ganda
+ * agar pemanggilan endpoint Gemini Native (`/v1beta/models/...`) cocok dengan root domain `api.tokotokenai.com`.
+ */
+export function getUpstreamEngineOrigin(engineUrl?: string): string {
+  const base = (engineUrl || getUpstreamEngineStatus().engineUrl)
+    .trim()
+    .replace(/\/+$/, "");
+  return base.replace(/\/(?:v1|v1beta)$/i, "");
+}
+
+/**
+ * Peta terjemahan nama model katalog ritel Juragan Token ke model ID aktif di upstream (`api.tokotokenai.com`).
+ * Dapat ditimpa secara dinamis tanpa ubah kode lewat env `UPSTREAM_MODEL_ALIAS_JSON`.
+ */
+export const DEFAULT_UPSTREAM_MODEL_ALIASES: Readonly<Record<string, string>> = {
+  "claude-opus-5-5": "claude-opus-4-6",
+  "claude-sonnet-5-5": "claude-sonnet-4-6",
+  "claude-haiku-5-5": "claude-haiku-4-5",
+  "claude-fable-5-2": "claude-opus-4-6",
+  "claude-fable-5-1": "claude-sonnet-4-6",
+  "claude-opus-4-8": "claude-opus-4-6",
+  "gpt-6.2-astra": "gpt-5.5",
+  "gpt-6.1-sol": "gpt-5.5",
+  "gpt-5.6-terra": "gpt-5.5",
+  "gpt-6-luna": "gpt-5.5",
+  "gemini-4-carbon": "gemini-3.1-pro-preview",
+  "gemini-4-argon": "gemini-3.1-pro",
+  "gemini-3.8-flash": "gemini-3.5-flash",
+};
+
+function parseCustomAliasOverrides(): Record<string, string> {
+  const raw = (process.env.UPSTREAM_MODEL_ALIAS_JSON || "").trim();
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      const cleanKey = k.trim().toLowerCase();
+      if (cleanKey && typeof v === "string" && v.trim()) {
+        out[cleanKey] = v.trim();
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function resolveUpstreamModelAlias(inputModel: string): string {
+  const clean = (inputModel || "").trim();
+  if (!clean) return clean;
+  if ((process.env.UPSTREAM_DISABLE_MODEL_ALIASES || "").trim().toLowerCase() === "true") {
+    return clean;
+  }
+  const overrides = parseCustomAliasOverrides();
+  const merged: Record<string, string> = {
+    ...DEFAULT_UPSTREAM_MODEL_ALIASES,
+    ...overrides,
+  };
+  const mapped = merged[clean.toLowerCase()];
+  return mapped && mapped.trim() ? mapped.trim() : clean;
+}
+
+/**
  * Normalisasi nama model ke provider upstream yang sesuai.
  * - Jika UPSTREAM_ENGINE_KEY (https://api.tokotokenai.com/v1) sudah diisi dan UPSTREAM_ROUTE_ALL="true" (atau GEMINI_API_KEY kosong),
  *   semua model termasuk Gemini diarahkan langsung ke Central Engine https://api.tokotokenai.com/v1.
@@ -246,7 +311,7 @@ export function resolveUpstreamModel(inputModel: string): {
   if (engineStatus.routeAllToCentralEngine) {
     return {
       provider: "engine",
-      targetModel: inputModel || "gemini-3.5-flash",
+      targetModel: resolveUpstreamModelAlias(inputModel || "gemini-3.5-flash"),
     };
   }
 
@@ -263,7 +328,7 @@ export function resolveUpstreamModel(inputModel: string): {
   // Model lainnya (Claude Opus/Sonnet, GPT-4o/Astra, DeepSeek) diarahkan ke Pass-Through Engine (https://api.tokotokenai.com/v1)
   return {
     provider: "engine",
-    targetModel: inputModel,
+    targetModel: resolveUpstreamModelAlias(inputModel),
   };
 }
 

@@ -79,7 +79,6 @@ export async function GET(req: NextRequest) {
       paymentMethod: "QRIS Standar Nasional",
       apiKey: testApiKey,
       invoiceId: testInvoiceId,
-      gatewayUrl: process.env.GATEWAY_BASE_URL || "https://api.tokotokenai.com/v1",
     });
 
     if (result.status === "simulated") {

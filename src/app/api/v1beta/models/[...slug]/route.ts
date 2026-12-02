@@ -7,10 +7,12 @@ import {
   deductKeyBalance,
   estimateMinimumRequestCost,
   estimateTokensFromText,
+  getUpstreamEngineOrigin,
   getUpstreamEngineStatus,
   MAX_CONCURRENT_STREAMS,
   recordUsageLog,
   releaseStreamSlot,
+  resolveUpstreamModelAlias,
   sanitizeUpstreamErrorMessage,
 } from "@/lib/gateway";
 
@@ -139,9 +141,12 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
 
   const targetActionUrl = `${requestedModel}:${action}`;
   const isDirectGemini = Boolean(geminiKey) && !engineStatus.routeAllToCentralEngine;
+  const upstreamModel = isDirectGemini
+    ? requestedModel
+    : resolveUpstreamModelAlias(requestedModel);
   const upstreamUrl = isDirectGemini
     ? `https://generativelanguage.googleapis.com/v1beta/models/${targetActionUrl}`
-    : `${engineStatus.engineUrl}/v1beta/models/${targetActionUrl}`;
+    : `${getUpstreamEngineOrigin(engineStatus.engineUrl)}/v1beta/models/${upstreamModel}:${action}`;
 
   const headers: Record<string, string> = {
     "Content-Type": "application/json",

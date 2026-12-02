@@ -1,11 +1,11 @@
 # Product Requirement Document (PRD): Juragantoken
 
-**Versi Dokumen:** 4.1.0  
-**Status:** Living Document / Streamlined Company Profile, Enterprise B2B & Standard Gateway, User & Admin Portal  
-**Tanggal Pembaruan:** 24 November 2026  
-**Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud)  
+**Versi Dokumen:** 4.4.2  
+**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Enterprise B2B, Production Hardened & Upstream Aligned  
+**Tanggal Pembaruan:** 2 Desember 2026  
+**Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud, Netlify Hosting)  
 **Entitas Resmi:** PT Rejeki Digital Cemerlang  
-**Domain Utama:** `https://api.tokotokenai.com`  
+**Domain Hosting Produksi:** `https://juragan-token-web.netlify.app` *(Upstream AI Engine: `https://api.tokotokenai.com`)*  
 **Repository:** `Whyzenn07/juragan-token-web`  
 
 ---
@@ -549,4 +549,77 @@ Run eksekusi: `e2e.tester.1795148205424@gmail.com` (*Raka Pradipta*, Enterprise 
 
 > [!NOTE]
 > Catatan cakupan lingkungan dev lokal: Karena `.env.local` pada pengujian ini tidak menyimpan `UPSTREAM_ENGINE_KEY` maupun `GEMINI_API_KEY` aktif, pemanggilan aktual `/v1/chat/completions` dengan payload `messages` lengkap membuktikan jalur autentikasi, validasi saldo `> 0`, status key `active`, dan pencocokan `allowed_ips` lulus seluruhnya lalu berhenti rapi pada penjaga upstream `503 awaiting_dev_key` tanpa memotong saldo secara keliru.
+
+---
+
+## 14. Pembaruan v4.2.0 – v4.4.1 — Atomic RPC Supabase, Migrasi Netlify, Self-Service Portal, Forgot/Reset Password & Hardening Produksi
+
+Seluruh gap prioritas P0/P1 yang teridentifikasi pada Bagian 12 telah diselesaikan, diverifikasi penuh secara lokal, dan di-push ke branch `main` GitHub (`v4.4.1-preprod-security-polish`):
+
+1. **Database Atomik & Supabase Server SDK (`v4.2.4` – `v4.2.5`):**
+   - Menambahkan 4 Stored Procedure atomik di PostgreSQL (`confirm_order_atomic`, `consume_order_reveal_atomic`, `adjust_key_balance_atomic`, `deduct_token_balance`) beserta integrasi `@supabase/server` + verifikasi JWT JWKS lokal (`SUPABASE_JWKS_URL`) untuk menghilangkan *race condition* persetujuan pesanan dan pemotongan saldo.
+2. **Migrasi Hosting Produksi ke Netlify Free (`v4.3.0` – `v4.3.1`):**
+   - Konfigurasi [`netlify.toml`](../netlify.toml) (`@netlify/plugin-nextjs`) dengan strategi deploy efisien kuota (1x deploy bersih setelah validasi lokal tuntas untuk menghemat batas 300 kredit/bulan).
+3. **Self-Service Customer Portal `/dashboard` (`v4.4.0`):**
+   - **Tab Riwayat Pemakaian (`#portal-usage`):** Mengambil data `public.usage_logs` (`fetchUsageLogsForKeysFromSupabase`) beserta ringkasan total request, total token, total biaya IDR, dan filter per API Key.
+   - **Kontrol API Key Mandiri (`PATCH /api/user/keys`):** Pemilik kunci dapat melakukan **Rotasi** (otomatis memindahkan 100% sisa saldo ke `jt-live-...` baru & mencabut kunci lama dengan *concurrency lock* + one-time reveal) atau **Pencabutan (`Cabut`)** permanen dengan proteksi anti-IDOR ketat (`403`).
+   - **Profil & Keamanan Akun (`PATCH /api/user/profile`):** Pembaruan nama lengkap + ganti kata sandi mandiri setelah memverifikasi kata sandi saat ini.
+4. **Lupa & Reset Kata Sandi (`/forgot-password` & `/reset-password`):**
+   - Token HMAC-SHA256 stateless sekali pakai (kedaluwarsa 30 menit, terikat `versionHash` sehingga hangus otomatis setelah reset), respons anti-enumerasi (`200`), rate limit IP, dan pengiriman email bermerek via Gmail SMTP (`sendPasswordResetEmail`).
+5. **Hardening Produksi, Auto-Refresh Sesi & Kebersihan Keamanan (`v4.4.0` – `v4.4.1`):**
+   - **Penutupan `BUG-007` Fail-Closed:** Helper `isDemoModeEnabled()` memaksa konfirmasi demo mandiri (`POST /api/orders/[id]/confirm`) ditolak `403` saat `PRODUCTION_HARDENED="true"`, `DEMO_MODE="false"`, payment gateway live aktif, atau di produksi tanpa `DEMO_MODE="true"`.
+   - **Auto-Provision Seed Terkunci:** `getSeededAccountMatch()` otomatis nonaktif di `NODE_ENV="production"` maupun saat `PRODUCTION_HARDENED="true"`.
+   - **Auto-Refresh Sesi (`POST /api/auth/refresh`):** Mekanisme perpanjangan token akses otomatis menggunakan cookie `jt_refresh` pada `/dashboard` dan `/admin` agar pengguna tidak ter-logout setiap 1 jam.
+   - **SEO, Error Boundary & Audit Kebocoran Rahasia:** Ditambahkan [`robots.ts`](../src/app/robots.ts), [`sitemap.ts`](../src/app/sitemap.ts), [`not-found.tsx`](../src/app/not-found.tsx), dan [`error.tsx`](../src/app/error.tsx), serta pembersihan menyeluruh email pribadi/kredensial demo dari kode publik & bundle klien (`SECRET_HITS: 0`, `CLIENT_DOC_PWD_HITS: 0`).
+   - **Hasil Verifikasi Lokal `v4.4.1`:** `npx tsc --noEmit` lolos, `npx eslint` lolos, `npm run build` (`42/42` rute) lolos, QA suite utama **`23/23 PASS`**, verifikasi fitur v4.4.0 **`6/6 PASS`**, dan matriks fail-closed **`7/7 PASS`**.
+
+---
+
+## 15. Rencana Integrasi Upstream `api.tokotokenai.com` & Go-Live Checklist (`v4.4.2`)
+
+Bagian ini mendokumentasikan rencana teknis untuk menyambungkan **Master API Key** dari upstream **`https://api.tokotokenai.com`** (*Models Hub*) berdasarkan hasil inspeksi dokumentasi resmi `/docs/en/guides/` sebelum menjalankan 1x deploy final ke Netlify Production.
+
+### 15.1 Arsitektur Isolasi 2 Kunci (*Reseller Middleware*)
+```text
+[ Pelanggan (Cursor / Claude Code / Gemini CLI / SDK) ]
+        │ Bearer jt-live-xxxx (Kunci Pelanggan)
+        ▼
+[ Gateway Juragan Token (juragan-token-web.netlify.app) ]
+  • Validasi SHA-256 + IP Whitelist + Saldo IDR (Supabase)
+  • Rate Limit & Concurrency Control (max 5 stream/key)
+        │ Authorization: Bearer sk-xxxx (UPSTREAM_ENGINE_KEY, rahasia di server)
+        ▼
+[ Upstream Engine: https://api.tokotokenai.com ]
+  • Pool saldo kulakan terpusat di Personal -> Wallet (USD, 500.000 quota = $1)
+```
+
+### 15.2 Spesifikasi Integrasi & Konfigurasi Master Key (`api.tokotokenai.com`)
+Berdasarkan dokumentasi resmi `api.tokotokenai.com`:
+1. **Lokasi Pembuatan API Key:** Menu **`General → API Keys → New`** *(catatan: `/profile` hanya untuk ganti kata sandi & notifikasi)*.
+2. **Konfigurasi Master Key Server yang Direkomendasikan:**
+   - **Name:** `juragan-token-prod-master`
+   - **Supplier Routing:** `Fast & Stable (Enterprise)` *(prioritas keandalan produksi)* atau `Cost Effective (Value)` *(efisiensi modal)*
+   - **Expiration Time:** `Never` *(mencegah token server kedaluwarsa mendadak)*
+   - **Quota Settings:** `Unlimited quota = ON` *(karena kuota kunci upstream tetap memotong Wallet utama, sementara batas saldo IDR tiap pelanggan dikontrol ketat di Supabase Juragan Token)*
+   - **Model Limits & IP Whitelist:** **Kosongkan keduanya** *(akses penuh seluruh model & kompatibel dengan IP dinamis serverless Netlify)*
+3. **Format Endpoint & Header Resmi Upstream:**
+   - Autentikasi standar: `Authorization: Bearer <UPSTREAM_ENGINE_KEY>`
+   - **OpenAI Compatible:** `POST https://api.tokotokenai.com/v1/chat/completions` *(sudah cocok)*
+   - **Anthropic Messages (Claude Code CLI):** `POST https://api.tokotokenai.com/v1/messages` *(sudah cocok)*
+   - **Gemini Native:** `POST https://api.tokotokenai.com/v1beta/models/{model}:{action}` *(di root domain tanpa awalan `/v1` ganda)*
+
+### 15.3 Status Pekerjaan Kode Lokal (`v4.4.2`) Sebelum Deploy Produksi
+
+| ID | Prioritas | File Target | Pekerjaan & Detail Teknis | Status Implementasi |
+| :---: | :---: | :--- | :--- | :---: |
+| **T-01** | **Wajib (Bug Fix)** | `src/app/api/v1beta/models/[...slug]/route.ts`, `src/lib/gateway.ts` | Menambahkan helper `getUpstreamEngineOrigin()` yang melakukan *strip* akhiran `/v1` / `/v1beta` pada `UPSTREAM_ENGINE_URL` sehingga endpoint Gemini Native membentuk `https://api.tokotokenai.com/v1beta/models/...` (bebas bug `/v1/v1beta` ganda). | **SELESAI (`v4.4.2`)** |
+| **T-02** | **Disarankan (Compatibility)** | `src/lib/gateway.ts`, `src/app/api/v1/messages/route.ts`, `src/app/api/v1beta/models/[...slug]/route.ts` | Menambahkan `DEFAULT_UPSTREAM_MODEL_ALIASES` + `resolveUpstreamModelAlias()` (dapat disesuaikan runtime lewat `UPSTREAM_MODEL_ALIAS_JSON` atau dinonaktifkan via `UPSTREAM_DISABLE_MODEL_ALIASES="true"`), diterapkan pada jalur OpenAI, Anthropic `/v1/messages`, dan Gemini Native `/v1beta`, serta memperbaiki pemisahan `GATEWAY_BASE_URL` pelanggan vs `UPSTREAM_ENGINE_URL` supplier di `receipt-email.ts` & `catalog.ts`. | **SELESAI (`v4.4.2`)** |
+| **T-03** | **Opsional (Fase Lanjutan)** | `src/app/admin/`, `src/lib/keys.ts` | Integrasi pengecekan saldo Wallet USD upstream dari Reseller/Management API `api.tokotokenai.com` ke ringkasan `/admin` + migrasi rate limiter in-memory ke Upstash Redis untuk skala trafik tinggi. | **Ditunda ke Fase v4.5** |
+
+### 15.4 Checklist Final 1x Deploy Bersih ke Netlify Production
+1. [x] Environment Variables keamanan Netlify sudah disetel: `PRODUCTION_HARDENED="true"`, `DEMO_MODE="false"`, `NEXT_PUBLIC_DEMO_MODE="false"`, `NEXT_PUBLIC_APP_URL="https://juragan-token-web.netlify.app"`.
+2. [x] Perbaikan kode lokal **T-01** & **T-02** selesai dan terverifikasi (`tsc`, `eslint`, `npm run build`, serta QA suite lulus 100%).
+3. [ ] Buat Master API Key (`sk-...`) di `api.tokotokenai.com` (`General → API Keys → New`), pastikan saldo `Wallet` terisi, lalu simpan sebagai `UPSTREAM_ENGINE_KEY` di Netlify Environment Variables *(serta ubah `GATEWAY_BASE_URL` menjadi `https://juragan-token-web.netlify.app/v1`)*.
+4. [ ] Pastikan kata sandi akun Admin di Supabase Authentication sudah diganti dari kata sandi pengembangan.
+5. [ ] Eksekusi **1x deploy bersih ke Netlify Production** via arsip Git (`git archive`) agar kredit bulanan Netlify tetap hemat, lalu uji `/api/supabase/status`, `/robots.txt`, `/forgot-password`, dan 1 transaksi/inferensi nyata (`jt-live-...`).
 

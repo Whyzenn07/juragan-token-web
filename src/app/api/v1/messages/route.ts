@@ -12,6 +12,7 @@ import {
   MAX_CONCURRENT_STREAMS,
   recordUsageLog,
   releaseStreamSlot,
+  resolveUpstreamModelAlias,
   sanitizeUpstreamErrorMessage,
 } from "@/lib/gateway";
 
@@ -150,9 +151,10 @@ export async function POST(req: NextRequest) {
       ? Math.min(Math.max(1, Math.round(body.max_tokens)), 32768)
       : 4096;
 
+  const upstreamModel = resolveUpstreamModelAlias(requestedModel);
   const upstreamPayload = {
     ...body,
-    model: requestedModel,
+    model: upstreamModel,
     max_tokens: normalizedMaxTokens,
   };
 

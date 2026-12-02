@@ -60,14 +60,25 @@ function resolvePublicWebOrigin(): string {
   ).replace(/\/+$/, "");
 }
 
+function resolveCustomerGatewayBaseUrl(explicit?: string): string {
+  const cleanExplicit = (explicit || "").trim();
+  if (cleanExplicit) return cleanExplicit;
+  const envUrl = (process.env.GATEWAY_BASE_URL || "").trim();
+  if (envUrl && !envUrl.includes("api.tokotokenai.com")) {
+    return envUrl;
+  }
+  return `${resolvePublicWebOrigin()}/v1`;
+}
+
 /** Dipanggil hanya dari server setelah pembayaran terkonfirmasi. Melempar error jika SMTP gagal. */
 export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<SendReceiptResult> {
   const {
     customerEmail,
     priceIdr,
     invoiceId,
-    gatewayUrl: rawGatewayUrl = process.env.GATEWAY_BASE_URL || "https://api.tokotokenai.com/v1",
+    gatewayUrl: explicitGatewayUrl,
   } = payload;
+  const rawGatewayUrl = resolveCustomerGatewayBaseUrl(explicitGatewayUrl);
 
   const customerName = escapeHtml(payload.customerName);
   const packageName  = escapeHtml(payload.packageName);

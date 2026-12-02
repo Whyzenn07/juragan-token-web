@@ -3,7 +3,7 @@ import type { Category, Provider, ModelItem, RetailPackage, PaymentMethod } from
 
 /** Gateway produksi. Menggunakan domain publik terkonfigurasi. */
 export const GATEWAY_ORIGIN =
-  (process.env.NEXT_PUBLIC_APP_URL || "https://api.tokotokenai.com").trim().replace(/\/+$/, "");
+  (process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app").trim().replace(/\/+$/, "");
 export const GATEWAY_BASE_URL = `${GATEWAY_ORIGIN}/v1`;
 export const PRICING_SNAPSHOT_DATE = "4 Nov 2026";
 
