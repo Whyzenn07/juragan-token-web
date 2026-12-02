@@ -522,6 +522,64 @@
   gap: 6px;
 }
 
+.dx-keybar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dx-keybar-input {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--dx-line);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--dx-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+}
+
+.dx-keybar-input:focus {
+  outline: 2px solid var(--dx-royal);
+  outline-offset: 1px;
+  border-color: var(--dx-royal);
+}
+
+.dx-keybar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.dx-keybar-btn:hover:not(:disabled) {
+  background: #dbeafe;
+}
+
+.dx-keybar-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.dx-keybar-btn.is-revealed {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
 .dx-os {
   display: inline-flex;
   flex-wrap: wrap;

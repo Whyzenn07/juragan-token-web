@@ -16,7 +16,16 @@ import { ProviderLogo } from "@/components/ui/ProviderLogo";
 import { Icon } from "@/components/ui/Icon";
 
 type OsId = "windows-ps" | "windows-cmd" | "macos" | "linux";
-type ToolId = "claude" | "curl" | "python" | "node" | "cursor" | "cline" | "chatbox";
+type ToolId =
+  | "claude"
+  | "codex"
+  | "gemini"
+  | "curl"
+  | "python"
+  | "node"
+  | "cursor"
+  | "cline"
+  | "chatbox";
 type CodeLang = "shell" | "python" | "javascript" | "json";
 
 const NAV = [
@@ -50,6 +59,8 @@ const OS_OPTIONS: { id: OsId; label: string }[] = [
 
 const TOOL_OPTIONS: { id: ToolId; label: string }[] = [
   { id: "claude", label: "Claude Code CLI" },
+  { id: "codex", label: "Codex CLI" },
+  { id: "gemini", label: "Gemini CLI" },
   { id: "curl", label: "cURL (Terminal)" },
   { id: "python", label: "Python SDK" },
   { id: "node", label: "Node.js SDK" },
@@ -58,28 +69,45 @@ const TOOL_OPTIONS: { id: ToolId; label: string }[] = [
   { id: "chatbox", label: "Chatbox / NextChat" },
 ];
 
-function isCodeTool(tool: ToolId): tool is "claude" | "curl" | "python" | "node" {
-  return tool === "claude" || tool === "curl" || tool === "python" || tool === "node";
+function isCodeTool(
+  tool: ToolId
+): tool is "claude" | "codex" | "gemini" | "curl" | "python" | "node" {
+  return (
+    tool === "claude" ||
+    tool === "codex" ||
+    tool === "gemini" ||
+    tool === "curl" ||
+    tool === "python" ||
+    tool === "node"
+  );
 }
 
-function osEnvSetupComment(os: OsId, varName: string, commentPrefix: "#" | "//"): string {
+function osEnvSetupComment(
+  os: OsId,
+  varName: string,
+  commentPrefix: "#" | "//",
+  keyPlaceholder: string
+): string {
   switch (os) {
     case "windows-ps":
-      return `${commentPrefix} PowerShell: $env:${varName}="jt-live-kunci-anda"`;
+      return `${commentPrefix} PowerShell: $env:${varName}="${keyPlaceholder}"`;
     case "windows-cmd":
-      return `${commentPrefix} CMD: set ${varName}=jt-live-kunci-anda`;
+      return `${commentPrefix} CMD: set ${varName}=${keyPlaceholder}`;
     case "macos":
-      return `${commentPrefix} macOS (zsh): export ${varName}="jt-live-kunci-anda"`;
+      return `${commentPrefix} macOS (zsh): export ${varName}="${keyPlaceholder}"`;
     default:
-      return `${commentPrefix} Linux (bash): export ${varName}="jt-live-kunci-anda"`;
+      return `${commentPrefix} Linux (bash): export ${varName}="${keyPlaceholder}"`;
   }
 }
 
 function buildSnippet(
-  tool: "claude" | "curl" | "python" | "node",
+  tool: "claude" | "codex" | "gemini" | "curl" | "python" | "node",
   model: string,
-  os: OsId
+  os: OsId,
+  apiKeyText: string
 ): { title: string; lang: CodeLang; code: string; note: string } {
+  const keyVal = apiKeyText || "<YOUR_API_KEY>";
+
   if (tool === "claude") {
     switch (os) {
       case "windows-ps":
@@ -88,10 +116,10 @@ function buildSnippet(
           lang: "shell",
           code: `# Install sekali: npm install -g @anthropic-ai/claude-code
 $env:ANTHROPIC_BASE_URL = "${GATEWAY_ORIGIN}"
-$env:ANTHROPIC_API_KEY  = "jt-live-kunci-anda"
+$env:ANTHROPIC_API_KEY  = "${keyVal}"
 
 claude --model ${model}`,
-          note: `Agar permanen di Windows PowerShell, jalankan: setx ANTHROPIC_BASE_URL "${GATEWAY_ORIGIN}" lalu buka ulang terminal.`,
+          note: `Cukup copy & paste blok di atas ke PowerShell lalu Enter. Untuk simpan permanen: setx ANTHROPIC_BASE_URL "${GATEWAY_ORIGIN}".`,
         };
       case "windows-cmd":
         return {
@@ -99,10 +127,10 @@ claude --model ${model}`,
           lang: "shell",
           code: `rem Install sekali: npm install -g @anthropic-ai/claude-code
 set ANTHROPIC_BASE_URL=${GATEWAY_ORIGIN}
-set ANTHROPIC_API_KEY=jt-live-kunci-anda
+set ANTHROPIC_API_KEY=${keyVal}
 
 claude --model ${model}`,
-          note: "Perintah `set` hanya aktif pada jendela CMD yang terbuka. Gunakan `setx` jika ingin menyimpan permanen.",
+          note: "Perintah `set` langsung aktif pada jendela CMD terbuka. Gunakan `setx` jika ingin menyimpan permanen.",
         };
       case "macos":
         return {
@@ -110,7 +138,7 @@ claude --model ${model}`,
           lang: "shell",
           code: `# Install sekali: npm install -g @anthropic-ai/claude-code
 export ANTHROPIC_BASE_URL="${GATEWAY_ORIGIN}"
-export ANTHROPIC_API_KEY="jt-live-kunci-anda"
+export ANTHROPIC_API_KEY="${keyVal}"
 
 claude --model ${model}`,
           note: "Simpan dua baris export di ~/.zshrc lalu jalankan `source ~/.zshrc` agar otomatis aktif setiap membuka Terminal.",
@@ -121,10 +149,109 @@ claude --model ${model}`,
           lang: "shell",
           code: `# Install sekali: npm install -g @anthropic-ai/claude-code
 export ANTHROPIC_BASE_URL="${GATEWAY_ORIGIN}"
-export ANTHROPIC_API_KEY="jt-live-kunci-anda"
+export ANTHROPIC_API_KEY="${keyVal}"
 
 claude --model ${model}`,
           note: "Simpan dua baris export di ~/.bashrc lalu jalankan `source ~/.bashrc` agar permanen.",
+        };
+    }
+  }
+
+  if (tool === "codex") {
+    switch (os) {
+      case "windows-ps":
+        return {
+          title: "PowerShell — OpenAI Codex CLI",
+          lang: "shell",
+          code: `# Install sekali: npm install -g @openai/codex
+$env:OPENAI_BASE_URL = "${GATEWAY_BASE_URL}"
+$env:OPENAI_API_KEY  = "${keyVal}"
+
+codex --model ${model}`,
+          note: "Mendukung model GPT, Claude, DeepSeek, maupun Qwen langsung lewat 1 endpoint OpenAI-compatible.",
+        };
+      case "windows-cmd":
+        return {
+          title: "Command Prompt (CMD) — OpenAI Codex CLI",
+          lang: "shell",
+          code: `rem Install sekali: npm install -g @openai/codex
+set OPENAI_BASE_URL=${GATEWAY_BASE_URL}
+set OPENAI_API_KEY=${keyVal}
+
+codex --model ${model}`,
+          note: "Tempel seluruh perintah ke CMD lalu tekan Enter untuk menjalankan Codex CLI.",
+        };
+      case "macos":
+        return {
+          title: "macOS Terminal (zsh) — OpenAI Codex CLI",
+          lang: "shell",
+          code: `# Install sekali: npm install -g @openai/codex
+export OPENAI_BASE_URL="${GATEWAY_BASE_URL}"
+export OPENAI_API_KEY="${keyVal}"
+
+codex --model ${model}`,
+          note: "Dapat ditambahkan ke ~/.zshrc agar selalu aktif di sesi terminal baru.",
+        };
+      default:
+        return {
+          title: "Linux Terminal (bash) — OpenAI Codex CLI",
+          lang: "shell",
+          code: `# Install sekali: npm install -g @openai/codex
+export OPENAI_BASE_URL="${GATEWAY_BASE_URL}"
+export OPENAI_API_KEY="${keyVal}"
+
+codex --model ${model}`,
+          note: "Berfungsi di Linux bash/zsh maupun lingkungan container & WSL2.",
+        };
+    }
+  }
+
+  if (tool === "gemini") {
+    const geminiModel = model.toLowerCase().includes("gemini") ? model : "gemini-3.8-flash";
+    switch (os) {
+      case "windows-ps":
+        return {
+          title: "PowerShell — Google Gemini CLI",
+          lang: "shell",
+          code: `# Install sekali: npm install -g @google/gemini-cli
+$env:GOOGLE_GEMINI_BASE_URL = "${GATEWAY_ORIGIN}"
+$env:GEMINI_API_KEY         = "${keyVal}"
+
+gemini -m ${geminiModel}`,
+          note: "Menggunakan endpoint Gemini Native (/v1beta/models) melalui 1 API Key Juragantoken yang sama.",
+        };
+      case "windows-cmd":
+        return {
+          title: "Command Prompt (CMD) — Google Gemini CLI",
+          lang: "shell",
+          code: `rem Install sekali: npm install -g @google/gemini-cli
+set GOOGLE_GEMINI_BASE_URL=${GATEWAY_ORIGIN}
+set GEMINI_API_KEY=${keyVal}
+
+gemini -m ${geminiModel}`,
+          note: "Tempel ke Command Prompt lalu Enter untuk mulai ngoding menggunakan Gemini CLI.",
+        };
+      case "macos":
+        return {
+          title: "macOS Terminal (zsh) — Google Gemini CLI",
+          lang: "shell",
+          code: `# Install sekali: npm install -g @google/gemini-cli
+export GOOGLE_GEMINI_BASE_URL="${GATEWAY_ORIGIN}"
+export GEMINI_API_KEY="${keyVal}"
+
+gemini -m ${geminiModel}`,
+          note: "Berbicara langsung dengan protokol native Gemini tanpa login akun Google OAuth CLI.",
+        };
+      default:
+        return {
+          title: "Linux Terminal (bash) — Google Gemini CLI",
+          lang: "shell",
+          code: `# Install sekali: npm install -g @google/gemini-cli
+export GOOGLE_GEMINI_BASE_URL="${GATEWAY_ORIGIN}"
+export GEMINI_API_KEY="${keyVal}"
+
+gemini -m ${geminiModel}`,
+          note: "Simpan export ke ~/.bashrc jika ingin permanen.",
         };
     }
   }
@@ -144,7 +271,7 @@ claude --model ${model}`,
 
 curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" \`
   -H "Content-Type: application/json" \`
-  -H "Authorization: Bearer jt-live-kunci-anda" \`
+  -H "Authorization: Bearer ${keyVal}" \`
   -d $body`,
           note: "Memakai `curl.exe` agar tidak tertukar dengan alias `Invoke-WebRequest` bawaan Windows PowerShell.",
         };
@@ -154,7 +281,7 @@ curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" \`
           lang: "shell",
           code: `curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" ^
   -H "Content-Type: application/json" ^
-  -H "Authorization: Bearer jt-live-kunci-anda" ^
+  -H "Authorization: Bearer ${keyVal}" ^
   -d "{ \\"model\\": \\"${model}\\", \\"messages\\": [{\\"role\\": \\"user\\", \\"content\\": \\"Tes koneksi Juragantoken\\"}] }"`,
           note: "CMD memakai karakter `^` untuk baris baru dan backslash `\\\"` pada kutip JSON.",
         };
@@ -164,7 +291,7 @@ curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" \`
           lang: "shell",
           code: `curl -X POST "${GATEWAY_BASE_URL}/chat/completions" \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer jt-live-kunci-anda" \\
+  -H "Authorization: Bearer ${keyVal}" \\
   -d '{
     "model": "${model}",
     "messages": [{ "role": "user", "content": "Tes koneksi Juragantoken" }]
@@ -177,7 +304,7 @@ curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" \`
           lang: "shell",
           code: `curl -X POST "${GATEWAY_BASE_URL}/chat/completions" \\
   -H "Content-Type: application/json" \\
-  -H "Authorization: Bearer jt-live-kunci-anda" \\
+  -H "Authorization: Bearer ${keyVal}" \\
   -d '{
     "model": "${model}",
     "messages": [{ "role": "user", "content": "Tes koneksi Juragantoken" }]
@@ -192,13 +319,13 @@ curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" \`
       title: "main.py — OpenAI Python SDK",
       lang: "python",
       code: `# Setup: pip install openai
-${osEnvSetupComment(os, "JURAGAN_API_KEY", "#")}
+${osEnvSetupComment(os, "JURAGAN_API_KEY", "#", keyVal)}
 import os
 from openai import OpenAI
 
 client = OpenAI(
     base_url="${GATEWAY_BASE_URL}",
-    api_key=os.environ["JURAGAN_API_KEY"],
+    api_key=os.environ.get("JURAGAN_API_KEY", "${keyVal}"),
 )
 
 response = client.chat.completions.create(
@@ -210,20 +337,20 @@ response = client.chat.completions.create(
 )
 
 print(response.choices[0].message.content)`,
-      note: "Kompatibel dengan SDK `openai` Python resmi v1+ tanpa library tambahan.",
+      note: "Kompatibel dengan SDK `openai` Python resmi v1+ dan otomatis memakai key Anda saat `Show full key` aktif.",
     };
   }
 
   return {
-    title: "index.mjs — OpenAI Node.js SDK",
+    title: "index.mjs — OpenAI Node.js / TypeScript SDK",
     lang: "javascript",
     code: `// Setup: npm install openai
-${osEnvSetupComment(os, "JURAGAN_API_KEY", "//")}
+${osEnvSetupComment(os, "JURAGAN_API_KEY", "//", keyVal)}
 import OpenAI from "openai";
 
 const client = new OpenAI({
   baseURL: "${GATEWAY_BASE_URL}",
-  apiKey: process.env.JURAGAN_API_KEY,
+  apiKey: process.env.JURAGAN_API_KEY || "${keyVal}",
 });
 
 const response = await client.chat.completions.create({
@@ -232,12 +359,12 @@ const response = await client.chat.completions.create({
 });
 
 console.log(response.choices[0].message.content);`,
-    note: "Berfungsi di Node.js 18+, Next.js Route Handler, Deno, maupun Bun.",
+    note: "Berfungsi di Node.js 18+, TypeScript, Next.js Route Handler, Deno, maupun Bun.",
   };
 }
 
 const KEYWORD_SETS: Record<CodeLang, Set<string>> = {
-  shell: new Set(["export", "set", "setx", "curl", "curl.exe", "claude", "npm", "npx", "pip", "rem"]),
+  shell: new Set(["export", "set", "setx", "curl", "curl.exe", "claude", "codex", "gemini", "npm", "npx", "pip", "rem"]),
   python: new Set(["import", "from", "def", "return", "print", "True", "False", "None", "as", "with"]),
   javascript: new Set(["import", "from", "const", "let", "await", "async", "new", "return", "true", "false"]),
   json: new Set(["true", "false", "null", "HTTP/1.1", "Forbidden"]),
@@ -437,6 +564,9 @@ export function DocsClient() {
   const [modelSearch, setModelSearch] = useState("");
   const [modelCat, setModelCat] = useState<Category>("Semua");
   const [showAllModels, setShowAllModels] = useState(false);
+  const [userApiKey, setUserApiKey] = useState("");
+  const [sessionSavedKey, setSessionSavedKey] = useState("");
+  const [showFullKey, setShowFullKey] = useState(false);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -446,6 +576,15 @@ export function DocsClient() {
       const ua = navigator.userAgent.toLowerCase();
       if (ua.includes("mac")) setOs("macos");
       else if (ua.includes("linux") && !ua.includes("android")) setOs("linux");
+      try {
+        const lastKey = window.sessionStorage.getItem("jt_last_api_key")?.trim() || "";
+        if (lastKey) {
+          setSessionSavedKey(lastKey);
+          setUserApiKey(lastKey);
+        }
+      } catch {
+        // ignore storage access errors
+      }
     }, 0);
 
     const sections = Array.from(root.querySelectorAll<HTMLElement>("[data-dx-section]"));
@@ -532,9 +671,14 @@ export function DocsClient() {
     };
   }, []);
 
+  const effectiveApiKey =
+    showFullKey && userApiKey.trim()
+      ? userApiKey.trim()
+      : "<YOUR_API_KEY>";
+
   const snippet = useMemo(
-    () => (isCodeTool(tool) ? buildSnippet(tool, model, os) : null),
-    [tool, model, os]
+    () => (isCodeTool(tool) ? buildSnippet(tool, model, os, effectiveApiKey) : null),
+    [tool, model, os, effectiveApiKey]
   );
 
   const filteredModels = useMemo(() => {
@@ -659,6 +803,52 @@ export function DocsClient() {
 
           <div className="dx-workbench">
             <div className="dx-wb-block">
+              <div className="dx-wb-label">
+                Opsional · Tempel API Key Anda (tersimpan di browser lokal saja — aktifkan Show full key untuk auto-isi semua kode)
+              </div>
+              <div className="dx-keybar">
+                <input
+                  type={showFullKey ? "text" : "password"}
+                  className="dx-keybar-input"
+                  aria-label="Masukkan API Key Juragan Token untuk auto-isi contoh kode"
+                  placeholder="jt-live-xxxxxxxxxxxxxxxxxxxx"
+                  value={userApiKey}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    setUserApiKey(nextVal);
+                    try {
+                      if (nextVal.trim()) {
+                        window.sessionStorage.setItem("jt_last_api_key", nextVal.trim());
+                      }
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  className={`dx-keybar-btn ${showFullKey ? "is-revealed" : ""}`}
+                  onClick={() => setShowFullKey((prev) => !prev)}
+                  disabled={!userApiKey.trim()}
+                >
+                  {showFullKey ? "Hide full key" : "Show full key"}
+                </button>
+                {sessionSavedKey && userApiKey.trim() !== sessionSavedKey && (
+                  <button
+                    type="button"
+                    className="dx-keybar-btn"
+                    onClick={() => {
+                      setUserApiKey(sessionSavedKey);
+                      setShowFullKey(true);
+                    }}
+                  >
+                    Pakai Key Sesi Ini
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="dx-wb-block">
               <div className="dx-wb-label">1. Pilih model aktif</div>
               <div className="dx-switcher" role="tablist" aria-label="Pilih model contoh">
                 {SWITCHER_MODELS.map((m) => (
@@ -739,7 +929,7 @@ export function DocsClient() {
                   title="Konfigurasi Cursor / Windsurf"
                   fields={[
                     { label: "Override Base URL", value: GATEWAY_BASE_URL },
-                    { label: "OpenAI API Key", value: "jt-live-kunci-anda" },
+                    { label: "OpenAI API Key", value: effectiveApiKey },
                     { label: "Custom Model ID", value: model },
                   ]}
                 />
@@ -765,7 +955,7 @@ export function DocsClient() {
                   fields={[
                     { label: "API Provider", value: "OpenAI Compatible", copyable: false },
                     { label: "Base URL", value: GATEWAY_BASE_URL },
-                    { label: "API Key", value: "jt-live-kunci-anda" },
+                    { label: "API Key", value: effectiveApiKey },
                     { label: "Model ID", value: model },
                   ]}
                 />
@@ -792,7 +982,7 @@ export function DocsClient() {
                   fields={[
                     { label: "Model Provider", value: "OpenAI API", copyable: false },
                     { label: "API Host", value: GATEWAY_ORIGIN },
-                    { label: "API Key", value: "jt-live-kunci-anda" },
+                    { label: "API Key", value: effectiveApiKey },
                     { label: "Model", value: model },
                   ]}
                 />

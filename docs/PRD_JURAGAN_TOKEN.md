@@ -1,7 +1,7 @@
 # Product Requirement Document (PRD): Juragantoken
 
-**Versi Dokumen:** 4.4.2  
-**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Enterprise B2B, Production Hardened & Upstream Aligned  
+**Versi Dokumen:** 4.4.3  
+**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Enterprise B2B & Production Hardened  
 **Tanggal Pembaruan:** 2 Desember 2026  
 **Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud, Netlify Hosting)  
 **Entitas Resmi:** PT Rejeki Digital Cemerlang  
@@ -622,4 +622,18 @@ Berdasarkan dokumentasi resmi `api.tokotokenai.com`:
 3. [ ] Buat Master API Key (`sk-...`) di `api.tokotokenai.com` (`General → API Keys → New`), pastikan saldo `Wallet` terisi, lalu simpan sebagai `UPSTREAM_ENGINE_KEY` di Netlify Environment Variables *(serta ubah `GATEWAY_BASE_URL` menjadi `https://juragan-token-web.netlify.app/v1`)*.
 4. [ ] Pastikan kata sandi akun Admin di Supabase Authentication sudah diganti dari kata sandi pengembangan.
 5. [ ] Eksekusi **1x deploy bersih ke Netlify Production** via arsip Git (`git archive`) agar kredit bulanan Netlify tetap hemat, lalu uji `/api/supabase/status`, `/robots.txt`, `/forgot-password`, dan 1 transaksi/inferensi nyata (`jt-live-...`).
+
+---
+
+## 16. Pembaruan v4.4.3 — Zero-Friction `Show Full Key` Workbench (`/dashboard` & `/docs`) + Codex CLI & Gemini CLI
+
+Untuk memastikan pengguna baru maupun developer langsung bisa *copy-paste* konfigurasi tanpa perlu mencari atau mengganti `<YOUR_API_KEY>` secara manual:
+
+1. **Komponen `KeyQuickStartWorkbench` di `/dashboard` ([`src/components/portal/KeyQuickStartWorkbench.tsx`](../src/components/portal/KeyQuickStartWorkbench.tsx)):**
+   - Diterapkan pada kartu **One-Time Reveal Pesanan Baru** maupun **Kartu Hasil Rotasi API Key**.
+   - **Tampilan Aman Default + Toggle `Show full key`:** Secara default kunci disamarkan (`jt-live-••••••••xxxx`) agar aman saat *screen-share*. Begitu tombol **`Show full key`** ditekan, kunci utuh tampil **dan seluruh contoh kode di bawahnya otomatis terisi API Key asli** (tinggal 1 klik Copy & Paste).
+   - **3 Kartu Protokol & Multi-Tab CLI/SDK:** Pilihan protokol **OpenAI (`/v1`)**, **Anthropic (`/v1/messages`)**, dan **Gemini (`/v1beta`)** lengkap dengan tab **Codex CLI**, **Claude Code CLI**, **Gemini CLI**, **cURL**, **Python**, **TypeScript**, dan **JavaScript**, plus pengalih OS (**PowerShell / CMD / macOS · Linux**) menghasilkan perintah 1 blok siap tempel.
+2. **Upgrade Workbench `/docs` ([`src/app/docs/DocsClient.tsx`](../src/app/docs/DocsClient.tsx)):**
+   - Menambahkan tab **`Codex CLI`** dan **`Gemini CLI`** secara penuh untuk Windows PowerShell, Windows CMD, macOS, dan Linux.
+   - Menambahkan **API Key Auto-Fill Bar** (tersimpan sementara di `sessionStorage` browser lokal saja, **tidak pernah dikirim ke server**), tombol **`Show full key`**, dan pintasan 1-klik **`Pakai Key Sesi Ini`** bila kunci baru saja disalin dari `/dashboard`. Saat aktif, seluruh snippet kode & `ConfigCard` (Cursor/Cline/Chatbox) langsung menyuntikkan `jt-live-...` siap pakai.
 

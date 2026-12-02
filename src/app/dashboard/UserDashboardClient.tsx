@@ -7,6 +7,7 @@ import type { EnrichedKey } from "@/lib/admin-service";
 import { GATEWAY_BASE_URL, GATEWAY_ORIGIN, modelsCatalog } from "@/data/catalog";
 import { ProofUploadDropzone } from "@/components/portal/ProofUploadDropzone";
 import { InvoiceDocument } from "@/components/portal/InvoiceDocument";
+import { KeyQuickStartWorkbench } from "@/components/portal/KeyQuickStartWorkbench";
 
 const POPULAR_MODEL_IDS = [
   "claude-fable-5-2",
@@ -394,7 +395,6 @@ export function UserDashboardClient() {
   const copyTimerRef = useRef<number | null>(null);
 
   const [dismissingOrderId, setDismissingOrderId] = useState<string | null>(null);
-  const [revealPreviewModels, setRevealPreviewModels] = useState<Record<string, string>>({});
   const [guideKey, setGuideKey] = useState<EnrichedKey | null>(null);
   const [guideModelId, setGuideModelId] = useState("claude-opus-5-5");
 
@@ -1109,7 +1109,6 @@ export function UserDashboardClient() {
           .filter((o) => o.status === "paid" && Boolean(o.pendingReveal))
           .map((ord) => {
             const defaultModelId = extractModelIdFromNote(ord.adminNotes);
-            const activePreviewModelId = revealPreviewModels[ord.id] || defaultModelId;
             const plaintext = ord.pendingReveal || "";
             return (
               <section
@@ -1125,37 +1124,17 @@ export function UserDashboardClient() {
                     </div>
                     <h2>Universal API Key Anda Sudah Aktif!</h2>
                     <p>
-                      Salin dan simpan API Key utuh di bawah ini. Kunci yang sama langsung berlaku untuk seluruh 100+ model AI di Gateway kami.
+                      Klik <strong>Show full key</strong> untuk membuka kunci utuh sekaligus mengisi otomatis seluruh contoh kode CLI &amp; SDK di bawah ini agar tinggal Copy &amp; Paste.
                     </p>
                   </div>
                 </div>
 
-                <div className="usr-reveal-keybox">
-                  <code>{plaintext}</code>
-                  <button
-                    type="button"
-                    className="jt-btn-primary-solid"
-                    onClick={() =>
-                      void handleCopy(
-                        `reveal-${ord.id}`,
-                        plaintext,
-                        "Universal API Key utuh disalin ke clipboard."
-                      )
-                    }
-                  >
-                    {copiedTag === `reveal-${ord.id}` ? "Tersalin ✓" : "Salin API Key Utuh"}
-                  </button>
-                </div>
-
-                <QuickStartIntegrationPanel
-                  scopeId={ord.id}
-                  apiKeyText={plaintext}
-                  modelId={activePreviewModelId}
-                  onModelChange={(nextId) =>
-                    setRevealPreviewModels((prev) => ({ ...prev, [ord.id]: nextId }))
-                  }
-                  copiedTag={copiedTag}
-                  onCopy={(tag, value) => void handleCopy(tag, value)}
+                <KeyQuickStartWorkbench
+                  scopeId={`order-${ord.id}`}
+                  apiKey={plaintext}
+                  defaultModelId={defaultModelId}
+                  keyLabel="API Key Pesanan Baru"
+                  onKeyCopied={(msg) => showToast("success", msg)}
                 />
 
                 <div className="usr-reveal-foot">
@@ -1203,26 +1182,17 @@ export function UserDashboardClient() {
                     API Key Baru Siap Digunakan (Saldo {formatIdr(rotatedResult.balanceIdr)})
                   </h3>
                   <p>
-                    Kunci lama (<code>{rotatedResult.oldMasked}</code>) sudah dinonaktifkan permanen. Salin kunci baru Anda sekarang karena tidak akan ditampilkan lagi setelah ditutup.
+                    Kunci lama (<code>{rotatedResult.oldMasked}</code>) sudah dinonaktifkan permanen. Klik <strong>Show full key</strong> untuk membuka kunci baru dan menyisipkannya otomatis ke contoh kode siap copas di bawah.
                   </p>
                 </div>
               </div>
-              <div className="usr-reveal-keybox">
-                <code>{rotatedResult.plaintextKey}</code>
-                <button
-                  type="button"
-                  className="jt-btn-primary-solid"
-                  onClick={() =>
-                    void handleCopy(
-                      "rotated-key-copy",
-                      rotatedResult.plaintextKey,
-                      "API Key hasil rotasi berhasil disalin."
-                    )
-                  }
-                >
-                  {copiedTag === "rotated-key-copy" ? "Tersalin ✓" : "Salin API Key Baru"}
-                </button>
-              </div>
+              <KeyQuickStartWorkbench
+                scopeId={`rotated-${rotatedResult.newMasked}`}
+                apiKey={rotatedResult.plaintextKey}
+                defaultModelId={targetModelId || "claude-sonnet-5-5"}
+                keyLabel="API Key Baru Hasil Rotasi"
+                onKeyCopied={(msg) => showToast("success", msg)}
+              />
               <div className="usr-reveal-foot">
                 <span>Pastikan konfigurasi `.env` / IDE Anda sudah diganti ke kunci baru.</span>
                 <button
