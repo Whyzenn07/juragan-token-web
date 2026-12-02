@@ -2,6 +2,7 @@ import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { mutate, query, type AdminAuditLog, type LocalUserAccount, type UserProfile, type UserRole } from "./store";
+import { verifySupabaseUserToken } from "./supabase-server";
 import { getSupabaseConfig } from "./supabase-sync";
 
 export const SESSION_COOKIE = "jt_session";
@@ -463,6 +464,27 @@ export async function getServerSession(): Promise<AuthSession | null> {
   if (!isAuthConfigured) return null;
 
   try {
+    // 2A. Fast-path local JWKS cryptographic verification via @supabase/server
+    const verifiedClaims = await verifySupabaseUserToken(accessToken);
+    if (verifiedClaims) {
+      const profile = await upsertSupabaseProfile({
+        id: verifiedClaims.id,
+        email: verifiedClaims.email,
+        fullName: verifiedClaims.fullName,
+        avatarUrl: verifiedClaims.avatarUrl,
+      });
+
+      if (verifiedClaims.appRole === "admin") {
+        profile.role = "admin";
+      }
+
+      return {
+        mode: "supabase",
+        user: profile,
+      };
+    }
+
+    // 2B. Fallback ke endpoint /auth/v1/user jika JWKS belum dikonfigurasi / HS256 token
     const res = await fetch(`${url}/auth/v1/user`, {
       headers: {
         apikey: publishableKey,

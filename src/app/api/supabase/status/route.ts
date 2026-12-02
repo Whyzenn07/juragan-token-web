@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkSupabaseHealth, syncBidirectionalStore } from "@/lib/supabase-sync";
+import { getSupabaseServerEnv } from "@/lib/supabase-server";
 import { getPaymentGatewayStatus } from "@/lib/payment-gateway";
 import { getUpstreamEngineStatus } from "@/lib/gateway";
 import { query } from "@/lib/store";
@@ -12,6 +13,8 @@ export async function GET(req: NextRequest) {
   }
 
   const health = await checkSupabaseHealth();
+  const serverEnv = getSupabaseServerEnv();
+  const jwksConfigured = Boolean(serverEnv?.jwks);
   const paymentGateway = getPaymentGatewayStatus();
   const upstreamEngine = getUpstreamEngineStatus();
   const emailConfigured = Boolean(process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim());
@@ -26,8 +29,10 @@ export async function GET(req: NextRequest) {
     success: true,
     timestamp: new Date().toISOString(),
     health: {
+      sdk: "@supabase/server",
       connected: health.connected,
       isServiceRole: health.isServiceRole,
+      jwksConfigured,
       latencyMs: health.latencyMs,
       tables: health.tables,
       rpcs: health.rpcs,
@@ -36,8 +41,10 @@ export async function GET(req: NextRequest) {
     },
     pillars: {
       supabase: {
+        sdk: "@supabase/server",
         connected: health.connected,
         isServiceRole: health.isServiceRole,
+        jwksConfigured,
         latencyMs: health.latencyMs,
         tables: health.tables,
         rpcs: health.rpcs,

@@ -7,4 +7,5 @@ export * from "./auth";
 export * from "./admin-service";
 export * from "./receipt-email";
 export * from "./store";
+export * from "./supabase-server";
 export * from "./supabase-sync";
