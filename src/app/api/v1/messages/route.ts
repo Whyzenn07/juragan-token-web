@@ -165,6 +165,10 @@ export async function POST(req: NextRequest) {
   };
 
   try {
+    const TOTAL_BUDGET_MS = 20_000;
+    const PER_ATTEMPT_TIMEOUT_MS = 7_500;
+    const startedAt = Date.now();
+
     let upstreamRes: Response | null = null;
     let usedUpstreamModel = upstreamModel;
     let lastStatus = 502;
@@ -172,16 +176,37 @@ export async function POST(req: NextRequest) {
     let lastMessage = "";
 
     for (const candidate of candidates) {
+      const remainingMs = TOTAL_BUDGET_MS - (Date.now() - startedAt);
+      if (remainingMs < 1500) {
+        break;
+      }
+
       const upstreamPayload = {
         ...body,
         model: candidate,
         max_tokens: normalizedMaxTokens,
       };
-      const res = await fetch(`${engineStatus.engineUrl}/messages`, {
-        method: "POST",
-        headers: upstreamHeaders,
-        body: JSON.stringify(upstreamPayload),
-      });
+      const attemptTimeoutMs = Math.min(PER_ATTEMPT_TIMEOUT_MS, remainingMs);
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), attemptTimeoutMs);
+
+      let res: Response;
+      try {
+        res = await fetch(`${engineStatus.engineUrl}/messages`, {
+          method: "POST",
+          headers: upstreamHeaders,
+          body: JSON.stringify(upstreamPayload),
+          signal: ac.signal,
+        });
+      } catch {
+        clearTimeout(timer);
+        lastStatus = 504;
+        lastType = "overloaded_error";
+        lastMessage =
+          "Engine upstream sedang melambat/timeout. Silakan coba kembali sesaat lagi.";
+        continue;
+      }
+      clearTimeout(timer);
 
       if (res.ok) {
         upstreamRes = res;

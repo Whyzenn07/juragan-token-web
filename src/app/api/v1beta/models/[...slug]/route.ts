@@ -199,6 +199,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
   }
 
   try {
+    const TOTAL_BUDGET_MS = 20_000;
+    const PER_ATTEMPT_TIMEOUT_MS = 7_500;
+    const startedAt = Date.now();
+
     let upstreamRes: Response | null = null;
     let usedUpstreamModel = resolvedEngineModel;
     let lastStatus = 502;
@@ -206,11 +210,32 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     let lastMsg = "";
 
     for (const target of targets) {
-      const res = await fetch(target.url, {
-        method: "POST",
-        headers: target.headers,
-        body: JSON.stringify(body),
-      });
+      const remainingMs = TOTAL_BUDGET_MS - (Date.now() - startedAt);
+      if (remainingMs < 1500) {
+        break;
+      }
+
+      const attemptTimeoutMs = Math.min(PER_ATTEMPT_TIMEOUT_MS, remainingMs);
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), attemptTimeoutMs);
+
+      let res: Response;
+      try {
+        res = await fetch(target.url, {
+          method: "POST",
+          headers: target.headers,
+          body: JSON.stringify(body),
+          signal: ac.signal,
+        });
+      } catch {
+        clearTimeout(timer);
+        lastStatus = 504;
+        lastErrStatus = "DEADLINE_EXCEEDED";
+        lastMsg =
+          "Engine Gemini upstream sedang melambat/timeout. Silakan coba kembali sesaat lagi.";
+        continue;
+      }
+      clearTimeout(timer);
 
       if (res.ok) {
         upstreamRes = res;

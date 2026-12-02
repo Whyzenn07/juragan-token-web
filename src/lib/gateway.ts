@@ -293,28 +293,19 @@ export function resolveUpstreamModelAlias(inputModel: string): string {
 export function getClaudeFallbackModels(primaryModel: string): string[] {
   const primary = (primaryModel || "").trim();
   const lower = primary.toLowerCase();
+  if (!lower.includes("claude")) {
+    return primary ? [primary] : [];
+  }
+
   let fallbacks: string[];
   if (lower.includes("haiku")) {
-    fallbacks = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-sonnet-5-5", "claude-sonnet-5"];
+    fallbacks = ["claude-haiku-5-5", "claude-haiku-4-5"];
   } else if (lower.includes("opus")) {
-    fallbacks = [
-      "claude-opus-5-5",
-      "claude-opus-5",
-      "claude-opus-4-8",
-      "claude-opus-4-7",
-      "claude-opus-4-6",
-      "claude-sonnet-5-5",
-    ];
+    fallbacks = ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-6"];
   } else if (lower.includes("fable")) {
-    fallbacks = ["claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-sonnet-5-5"];
+    fallbacks = ["claude-fable-5-1", "claude-fable-5"];
   } else {
-    fallbacks = [
-      "claude-sonnet-5-5",
-      "claude-sonnet-5",
-      "claude-sonnet-4-6",
-      "claude-haiku-5-5",
-      "claude-haiku-4-5",
-    ];
+    fallbacks = ["claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6"];
   }
 
   const seen = new Set<string>();
@@ -323,6 +314,7 @@ export function getClaudeFallbackModels(primaryModel: string): string[] {
     if (candidate && !seen.has(candidate)) {
       seen.add(candidate);
       ordered.push(candidate);
+      if (ordered.length >= 3) break;
     }
   }
   return ordered;
@@ -426,11 +418,24 @@ export function estimateMinimumRequestCost(model: string, promptTokens: number):
  */
 export function sanitizeUpstreamErrorMessage(message: string): string {
   if (!message) return "";
-  return message
+  const redacted = message
     .replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, "Bearer [REDACTED]")
     .replace(/AIza[0-9A-Za-z\-_]{20,}/g, "[REDACTED_KEY]")
     .replace(/sk-[A-Za-z0-9\-_]{16,}/g, "[REDACTED_KEY]")
-    .replace(/jt-live-[A-Za-z0-9\-_]{10,}/g, "[REDACTED_KEY]");
+    .replace(/jt-live-[A-Za-z0-9\-_]{10,}/g, "[REDACTED_KEY]")
+    .replace(/\s*\(request id:[^)]*\)/gi, "")
+    .trim();
+
+  if (/代理预付|预授权额度|insufficient_user_quota/i.test(redacted)) {
+    return "Pool kuota upstream untuk model ini sedang terbatas. Silakan coba model lain atau hubungi admin Juragan Token.";
+  }
+  if (/supply pool unavailable/i.test(redacted)) {
+    return "Pool server upstream untuk model ini sedang sibuk/tidak tersedia sementara. Silakan coba lagi sesaat lagi.";
+  }
+  if (/system cpu overloaded/i.test(redacted)) {
+    return "Server engine upstream sedang mengalami lonjakan trafik sementara. Silakan ulangi permintaan beberapa detik lagi.";
+  }
+  return redacted;
 }
 
 /**
