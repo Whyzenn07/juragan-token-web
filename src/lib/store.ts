@@ -121,7 +121,7 @@ type Db = {
   auditLogs?: AdminAuditLog[];
 };
 
-const FILE = process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME
+const FILE = process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
   ? path.join("/tmp", "juragan-token-store.json")
   : path.join(process.cwd(), "data", "store.json");
 

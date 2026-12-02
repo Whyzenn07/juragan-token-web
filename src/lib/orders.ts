@@ -13,14 +13,18 @@ import {
 } from "./supabase-sync";
 import { createGatewayTransaction, type GatewayTransactionOutput } from "./payment-gateway";
 
+const IS_SERVERLESS = Boolean(
+  process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+);
+
 /**
- * Di serverless (Vercel) tiap request bisa mendarat di instance berbeda, jadi Supabase dijadikan
+ * Di serverless (Vercel / Netlify) tiap request bisa mendarat di instance berbeda, jadi Supabase dijadikan
  * sumber kebenaran: order/kunci dimuat ulang dari cloud ke store lokal sebelum dipakai.
  */
 async function hydrateOrder(id: string): Promise<void> {
   if (!getSupabaseConfig().isConfigured) return;
   const local = await query((db) => db.orders[id]);
-  if (local && !process.env.VERCEL) return;
+  if (local && !IS_SERVERLESS) return;
   const remote = await fetchOrderFromSupabase(id);
   if (!remote) return;
   await mutate((db) => {
@@ -31,7 +35,7 @@ async function hydrateOrder(id: string): Promise<void> {
 async function hydrateKey(hash: string): Promise<void> {
   if (!getSupabaseConfig().isConfigured) return;
   const local = await query((db) => db.keys[hash]);
-  if (local && !process.env.VERCEL) return;
+  if (local && !IS_SERVERLESS) return;
   const remote = await fetchKeyFromSupabase(hash);
   if (!remote) return;
   await mutate((db) => {
@@ -91,7 +95,7 @@ export async function createOrder(
 
     // Verifikasi keberadaan key di local store atau Supabase
     let keyRecord = await query((db) => db.keys[targetKeyHash!]);
-    if (!keyRecord || process.env.VERCEL) {
+    if (!keyRecord || IS_SERVERLESS) {
       const remote = await fetchKeyFromSupabase(targetKeyHash!);
       if (remote) {
         keyRecord = remote;

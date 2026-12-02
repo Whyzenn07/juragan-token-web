@@ -139,8 +139,11 @@ export async function authenticateGatewayKey(
   // 1. Cek di local store
   let record = await query((db) => db.keys[hash]);
 
-  // 2. Di serverless Vercel atau jika belum ada di lokal, hydrate dari Supabase Cloud
-  if (!record || process.env.VERCEL) {
+  // 2. Di serverless (Vercel / Netlify) atau jika belum ada di lokal, hydrate dari Supabase Cloud
+  const isServerless = Boolean(
+    process.env.VERCEL || process.env.NETLIFY || process.env.AWS_LAMBDA_FUNCTION_NAME
+  );
+  if (!record || isServerless) {
     const remote = await fetchKeyFromSupabase(hash);
     if (remote) {
       record = remote;

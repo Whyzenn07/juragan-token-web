@@ -78,6 +78,10 @@ export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<Sen
   const webOrigin = (
     isValidPublicOrigin(process.env.NEXT_PUBLIC_APP_URL)
       ? process.env.NEXT_PUBLIC_APP_URL!
+      : isValidPublicOrigin(process.env.URL)
+      ? process.env.URL!
+      : isValidPublicOrigin(process.env.DEPLOY_PRIME_URL)
+      ? process.env.DEPLOY_PRIME_URL!
       : isValidPublicOrigin(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined)
       ? `https://${process.env.VERCEL_URL}`
       : isValidPublicOrigin(
