@@ -13,7 +13,7 @@ export function generateOrderToken(): string {
 }
 
 export function generateInvoiceId(): string {
-  return `INV-JT-${Date.now().toString(36).toUpperCase()}${randomBytes(2).toString("hex").toUpperCase()}`;
+  return `INV-JT-${Date.now().toString(36).toUpperCase()}${randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
 export function safeEqualHash(a: string, b: string): boolean {

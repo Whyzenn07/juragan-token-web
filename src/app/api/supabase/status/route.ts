@@ -30,6 +30,9 @@ export async function GET(req: NextRequest) {
       isServiceRole: health.isServiceRole,
       latencyMs: health.latencyMs,
       tables: health.tables,
+      rpcs: health.rpcs,
+      columns: health.columns,
+      schemaComplete: health.schemaComplete,
     },
     pillars: {
       supabase: {
@@ -37,6 +40,9 @@ export async function GET(req: NextRequest) {
         isServiceRole: health.isServiceRole,
         latencyMs: health.latencyMs,
         tables: health.tables,
+        rpcs: health.rpcs,
+        columns: health.columns,
+        schemaComplete: health.schemaComplete,
       },
       email: {
         configured: emailConfigured,
@@ -46,9 +52,9 @@ export async function GET(req: NextRequest) {
       upstreamEngine,
     },
     localStore: localStats,
-    hint: !health.tables.usageLogs
-      ? "Tabel public.usage_logs belum ada di Supabase. Jalankan query migrations/20261102000002_usage_logs.sql di SQL Editor Supabase."
-      : "Semua tabel Supabase aktif dan siap sinkronisasi.",
+    hint: !health.schemaComplete
+      ? "Skema penuh atau RPC atomik Supabase belum lengkap. Jalankan supabase/setup_all.sql di SQL Editor Supabase untuk mengaktifkan tabel profiles, admin_audit_logs, kolom B2B, dan proteksi anti-race-condition."
+      : "Semua tabel, kolom Enterprise B2B, dan RPC atomik Supabase aktif.",
   });
 }
 

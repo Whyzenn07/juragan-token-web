@@ -2,7 +2,15 @@ import { paymentMethods, retailPackages } from "@/data/catalog";
 import { generateApiKey, generateInvoiceId, generateOrderToken, safeEqualHash, sha256 } from "./keys";
 import { mutate, query, type Order } from "./store";
 import { sendReceiptEmail } from "./receipt-email";
-import { syncOrderToSupabase, syncKeyToSupabase, fetchOrderFromSupabase, fetchKeyFromSupabase, getSupabaseConfig } from "./supabase-sync";
+import {
+  confirmOrderAtomicInSupabase,
+  consumeOrderRevealAtomicInSupabase,
+  fetchKeyFromSupabase,
+  fetchOrderFromSupabase,
+  getSupabaseConfig,
+  syncKeyToSupabase,
+  syncOrderToSupabase,
+} from "./supabase-sync";
 import { createGatewayTransaction, type GatewayTransactionOutput } from "./payment-gateway";
 
 /**
@@ -201,6 +209,28 @@ export async function readOrder(id: string, token: string | null): Promise<Order
   const probe = await query((db) => db.orders[id]);
   if (!probe || !tokenMatches(probe, token)) return { ok: false, status: 404, error: "Order tidak ditemukan." };
 
+  // Jika sudah paid & service_role aktif, coba konsumsi one-time reveal secara atomik di PostgreSQL
+  if (probe.status === "paid" && getSupabaseConfig().isServiceRole) {
+    const atomicReveal = await consumeOrderRevealAtomicInSupabase(id);
+    if (atomicReveal) {
+      let latestSnapshot = probe;
+      if (atomicReveal.revealed) {
+        latestSnapshot = await mutate((db) => {
+          const order = db.orders[id];
+          if (order) {
+            delete order.pendingReveal;
+            return { ...order };
+          }
+          return { ...probe, pendingReveal: undefined };
+        });
+      }
+      return {
+        ok: true,
+        value: toPublic(latestSnapshot, atomicReveal.revealed ? (atomicReveal.apiKey ?? undefined) : undefined),
+      };
+    }
+  }
+
   const result = await mutate((db) => {
     const order = db.orders[id];
     let newlyExpired = false;
@@ -244,6 +274,116 @@ export async function confirmOrder(id: string): Promise<OrderResult<PublicOrder>
   await hydrateOrder(id);
   const pre = await query((db) => db.orders[id]);
   if (pre?.isTopUp && pre.targetKeyHash) await hydrateKey(pre.targetKeyHash);
+
+  // Jalur 1: Eksekusi atomik di PostgreSQL (anti-race-condition lintas instance serverless)
+  if (pre && getSupabaseConfig().isConfigured && getSupabaseConfig().isServiceRole) {
+    const candidateApiKey = pre.isTopUp ? undefined : generateApiKey();
+    const candidateHash = candidateApiKey ? sha256(candidateApiKey) : undefined;
+    const atomic = await confirmOrderAtomicInSupabase({
+      orderId: id,
+      newKeyHash: candidateHash,
+      newKeyLast4: candidateApiKey?.slice(-4),
+      newKeyPlaintext: candidateApiKey,
+      ownerUserId: pre.userId,
+      checkExpiry: true,
+      ttlSeconds: Math.floor(ORDER_TTL_MS / 1000),
+    });
+
+    if (atomic) {
+      if (atomic.resultCode === "not_found") {
+        return { ok: false, status: 404, error: "Order tidak ditemukan." };
+      }
+      if (atomic.resultCode === "expired") {
+        await mutate((db) => {
+          if (db.orders[id]) db.orders[id].status = "expired";
+        });
+        return { ok: false, status: 410, error: "Order sudah kedaluwarsa." };
+      }
+      if (atomic.resultCode === "target_key_not_found") {
+        return { ok: false, status: 404, error: "API Key untuk top-up tidak ditemukan di server Juragan Token." };
+      }
+      if (atomic.resultCode === "target_key_inactive") {
+        return { ok: false, status: 400, error: "API Key target tidak aktif untuk top-up." };
+      }
+      if (atomic.resultCode === "already_paid") {
+        const latestRemote = await fetchOrderFromSupabase(id);
+        if (latestRemote) {
+          await mutate((db) => {
+            db.orders[id] = latestRemote;
+          });
+          return { ok: true, value: toPublic(latestRemote) };
+        }
+        return { ok: true, value: toPublic(pre) };
+      }
+      if (atomic.resultCode === "claimed") {
+        const [latestOrder, latestKey] = await Promise.all([
+          fetchOrderFromSupabase(id),
+          atomic.keyHash ? fetchKeyFromSupabase(atomic.keyHash) : Promise.resolve(null),
+        ]);
+        const claimedOrder: Order = latestOrder ?? {
+          ...pre,
+          status: "paid",
+          paidAt: atomic.paidAt || new Date().toISOString(),
+          keyHash: atomic.keyHash || pre.keyHash,
+          pendingReveal: candidateApiKey ?? pre.pendingReveal,
+        };
+        await mutate((db) => {
+          db.orders[id] = claimedOrder;
+          if (latestKey) {
+            db.keys[latestKey.hash] = latestKey;
+          } else if (claimedOrder.keyHash && !claimedOrder.isTopUp && candidateApiKey) {
+            db.keys[claimedOrder.keyHash] = {
+              hash: claimedOrder.keyHash,
+              last4: candidateApiKey.slice(-4),
+              orderId: claimedOrder.id,
+              planName: claimedOrder.packageName,
+              estPackage: claimedOrder.estPackage,
+              balanceIdr: claimedOrder.baseIdr,
+              createdAt: claimedOrder.paidAt || new Date().toISOString(),
+              status: "active",
+            };
+          }
+        });
+
+        if (candidateApiKey || claimedOrder.isTopUp) {
+          let emailStatus: Order["emailStatus"] = "error";
+          let emailMessage: string | undefined;
+          try {
+            const result = await sendReceiptEmail({
+              customerName: claimedOrder.customerName,
+              customerEmail: claimedOrder.customerEmail,
+              packageName: claimedOrder.packageName,
+              priceIdr: claimedOrder.totalIdr,
+              paymentMethod: claimedOrder.methodName,
+              apiKey: candidateApiKey || (claimedOrder.targetKeyHash ? "jt-live-•••••••• (Kunci Tetap)" : ""),
+              invoiceId: claimedOrder.id,
+              isTopUp: claimedOrder.isTopUp,
+            });
+            emailStatus = result.status;
+            emailMessage = result.message;
+          } catch (err) {
+            emailMessage = err instanceof Error ? err.message : "Gagal mengirim email.";
+            console.error("[EMAIL ERROR]", emailMessage);
+          }
+          const updatedEmailOrder = await mutate((db) => {
+            const o = db.orders[id];
+            if (o) {
+              o.emailStatus = emailStatus;
+              o.emailMessage = emailMessage;
+              return { ...o };
+            }
+            return { ...claimedOrder, emailStatus, emailMessage };
+          });
+          await syncOrderToSupabase(updatedEmailOrder);
+          return { ok: true, value: toPublic(updatedEmailOrder) };
+        }
+
+        return { ok: true, value: toPublic(claimedOrder) };
+      }
+    }
+  }
+
+  // Jalur 2: Fallback Local Store / saat RPC belum dideploy di Supabase
   const issued = await mutate((db): OrderResult<{ order: Order; apiKey?: string }> => {
     const order = db.orders[id];
     if (!order) return { ok: false, status: 404, error: "Order tidak ditemukan." };

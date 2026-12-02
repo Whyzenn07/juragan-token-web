@@ -10,7 +10,16 @@ type HealthState = {
     orders: boolean;
     keys: boolean;
     usageLogs: boolean;
+    profiles?: boolean;
+    adminAuditLogs?: boolean;
   };
+  rpcs?: {
+    deductTokenBalance: boolean;
+    confirmOrderAtomic: boolean;
+    adjustKeyBalanceAtomic: boolean;
+    consumeOrderRevealAtomic: boolean;
+  };
+  schemaComplete?: boolean;
   emailConfigured: boolean;
   paymentGateway: {
     provider: string;
@@ -32,7 +41,8 @@ export function StatusClient() {
     loading: true,
     connected: true,
     latencyMs: 45,
-    tables: { orders: true, keys: true, usageLogs: true },
+    tables: { orders: true, keys: true, usageLogs: true, profiles: false, adminAuditLogs: false },
+    schemaComplete: false,
     emailConfigured: true,
     paymentGateway: {
       provider: "manual",
@@ -59,6 +69,8 @@ export function StatusClient() {
           connected: data.health.connected,
           latencyMs: data.health.latencyMs || 42,
           tables: data.health.tables,
+          rpcs: data.health.rpcs,
+          schemaComplete: Boolean(data.health.schemaComplete),
           emailConfigured: data.pillars?.email?.configured ?? true,
           paymentGateway: data.pillars?.paymentGateway ?? {
             provider: "manual",
@@ -121,9 +133,15 @@ export function StatusClient() {
     },
     {
       name: "Cloud Database (Supabase PostgreSQL)",
-      desc: "Penyimpanan riwayat transaksi, kunci SHA-256, dan usage_logs real-time",
+      desc: health.schemaComplete
+        ? "Penyimpanan riwayat transaksi, profil B2B, kunci SHA-256, usage_logs & RPC atomik anti-race-condition aktif"
+        : "Penyimpanan transaksi & kunci SHA-256 aktif — jalankan setup_all.sql di SQL Editor Supabase untuk skema B2B & RPC atomik",
       status: health.connected ? "operational" : "degraded",
-      statusText: health.connected ? "Terhubung & Aktif" : "Fallback Lokal Aktif",
+      statusText: !health.connected
+        ? "Fallback Lokal Aktif"
+        : health.schemaComplete
+        ? "Terhubung & Atomic RPC Aktif"
+        : "Terhubung (Perlu Migrasi setup_all.sql)",
       latency: `${health.latencyMs}ms`,
     },
     {

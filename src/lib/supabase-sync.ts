@@ -23,6 +23,14 @@ function getHeaders(key: string, prefer?: string) {
   return h;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function asValidUuid(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return UUID_RE.test(trimmed) ? trimmed : null;
+}
+
 export type SupabaseHealth = {
   connected: boolean;
   url: string;
@@ -32,47 +40,120 @@ export type SupabaseHealth = {
     orders: boolean;
     keys: boolean;
     usageLogs: boolean;
+    profiles: boolean;
+    adminAuditLogs: boolean;
   };
+  rpcs: {
+    deductTokenBalance: boolean;
+    confirmOrderAtomic: boolean;
+    adjustKeyBalanceAtomic: boolean;
+    consumeOrderRevealAtomic: boolean;
+  };
+  columns: {
+    ordersEnterprise: boolean;
+    ordersPaymentProof: boolean;
+    keysEnterprise: boolean;
+  };
+  schemaComplete: boolean;
   error?: string;
 };
 
 /**
- * Periksa status kesehatan koneksi dan ketersediaan tabel di Supabase
+ * Periksa status kesehatan koneksi, kelengkapan tabel, kolom B2B, dan RPC atomik di Supabase
  */
 export async function checkSupabaseHealth(): Promise<SupabaseHealth> {
   const { url, key, isConfigured, isServiceRole } = getSupabaseConfig();
+  const emptyTables = {
+    orders: false,
+    keys: false,
+    usageLogs: false,
+    profiles: false,
+    adminAuditLogs: false,
+  };
+  const emptyRpcs = {
+    deductTokenBalance: false,
+    confirmOrderAtomic: false,
+    adjustKeyBalanceAtomic: false,
+    consumeOrderRevealAtomic: false,
+  };
+  const emptyCols = {
+    ordersEnterprise: false,
+    ordersPaymentProof: false,
+    keysEnterprise: false,
+  };
+
   if (!isConfigured) {
     return {
       connected: false,
       url: url || "(belum diisi)",
       isServiceRole: false,
       latencyMs: 0,
-      tables: { orders: false, keys: false, usageLogs: false },
+      tables: emptyTables,
+      rpcs: emptyRpcs,
+      columns: emptyCols,
+      schemaComplete: false,
       error: "Supabase URL atau API Key belum dikonfigurasi di .env.local",
     };
   }
 
   const start = Date.now();
-  const tables = { orders: false, keys: false, usageLogs: false };
+  const tables = { ...emptyTables };
+  const rpcs = { ...emptyRpcs };
+  const columns = { ...emptyCols };
 
   try {
-    const [ordersRes, keysRes, logsRes] = await Promise.all([
-      fetch(`${url}/rest/v1/orders?select=id&limit=1`, { headers: getHeaders(key) }).catch(() => null),
-      fetch(`${url}/rest/v1/keys?select=hash&limit=1`, { headers: getHeaders(key) }).catch(() => null),
-      fetch(`${url}/rest/v1/usage_logs?select=id&limit=1`, { headers: getHeaders(key) }).catch(() => null),
+    const [ordersRes, keysRes, logsRes, profilesRes, auditRes, specRes] = await Promise.all([
+      fetch(`${url}/rest/v1/orders?select=id&limit=1`, { headers: getHeaders(key), cache: "no-store" }).catch(() => null),
+      fetch(`${url}/rest/v1/keys?select=hash&limit=1`, { headers: getHeaders(key), cache: "no-store" }).catch(() => null),
+      fetch(`${url}/rest/v1/usage_logs?select=id&limit=1`, { headers: getHeaders(key), cache: "no-store" }).catch(() => null),
+      fetch(`${url}/rest/v1/profiles?select=id&limit=1`, { headers: getHeaders(key), cache: "no-store" }).catch(() => null),
+      fetch(`${url}/rest/v1/admin_audit_logs?select=id&limit=1`, { headers: getHeaders(key), cache: "no-store" }).catch(() => null),
+      fetch(`${url}/rest/v1/`, { headers: getHeaders(key), cache: "no-store" }).catch(() => null),
     ]);
 
     tables.orders = Boolean(ordersRes && ordersRes.ok);
     tables.keys = Boolean(keysRes && keysRes.ok);
     tables.usageLogs = Boolean(logsRes && logsRes.ok);
+    tables.profiles = Boolean(profilesRes && profilesRes.ok);
+    tables.adminAuditLogs = Boolean(auditRes && auditRes.ok);
+
+    if (specRes && specRes.ok) {
+      const spec = (await specRes.json().catch(() => ({}))) as {
+        definitions?: {
+          orders?: { properties?: Record<string, unknown> };
+          keys?: { properties?: Record<string, unknown> };
+        };
+        paths?: Record<string, unknown>;
+      };
+      const orderProps = spec.definitions?.orders?.properties ?? {};
+      const keyProps = spec.definitions?.keys?.properties ?? {};
+      const paths = spec.paths ?? {};
+
+      columns.ordersEnterprise = Boolean(orderProps["account_tier"] && orderProps["requires_tax_invoice"]);
+      columns.ordersPaymentProof = Boolean(orderProps["payment_proof_url"] && orderProps["payment_reference"]);
+      columns.keysEnterprise = Boolean(keyProps["allowed_ips"] && keyProps["account_tier"]);
+
+      rpcs.deductTokenBalance = Boolean(paths["/rpc/deduct_token_balance"]);
+      rpcs.confirmOrderAtomic = Boolean(paths["/rpc/confirm_order_atomic"]);
+      rpcs.adjustKeyBalanceAtomic = Boolean(paths["/rpc/adjust_key_balance_atomic"]);
+      rpcs.consumeOrderRevealAtomic = Boolean(paths["/rpc/consume_order_reveal_atomic"]);
+    }
 
     const connected = tables.orders || tables.keys;
+    const schemaComplete =
+      Object.values(tables).every(Boolean) &&
+      Object.values(rpcs).every(Boolean) &&
+      Object.values(columns).every(Boolean);
+
     return {
       connected,
       url,
       isServiceRole,
       latencyMs: Date.now() - start,
       tables,
+      rpcs,
+      columns,
+      schemaComplete,
     };
   } catch (err: any) {
     return {
@@ -81,6 +162,9 @@ export async function checkSupabaseHealth(): Promise<SupabaseHealth> {
       isServiceRole,
       latencyMs: Date.now() - start,
       tables,
+      rpcs,
+      columns,
+      schemaComplete: false,
       error: err?.message || "Gagal menghubungi Supabase REST API",
     };
   }
@@ -124,11 +208,13 @@ export async function syncOrderToSupabase(order: Order): Promise<boolean> {
     qr_url: order.qrUrl || null,
     pay_code: order.payCode || null,
   };
+  const safeUserId = asValidUuid(order.userId);
+  const safeReviewedBy = asValidUuid(order.reviewedBy);
   const withAdminMeta = {
     ...withGateway,
-    user_id: order.userId || null,
+    user_id: safeUserId,
     admin_notes: order.adminNotes || null,
-    reviewed_by: order.reviewedBy || null,
+    reviewed_by: safeReviewedBy,
     reviewed_at: order.reviewedAt || null,
     account_tier: order.accountTier || "standard",
     company_name: order.companyName || null,
@@ -154,7 +240,16 @@ export async function syncOrderToSupabase(order: Order): Promise<boolean> {
 
   try {
     let res = await post(withProof);
-    if (!res.ok && res.status === 400) res = await post(withAdminMeta);
+    // Jika 409 (FK violation karena row profiles belum ada), ulangi tanpa user_id & reviewed_by
+    if (!res.ok && res.status === 409) {
+      res = await post({ ...withProof, user_id: null, reviewed_by: null });
+    }
+    if (!res.ok && res.status === 400) {
+      res = await post(withAdminMeta);
+      if (!res.ok && res.status === 409) {
+        res = await post({ ...withAdminMeta, user_id: null, reviewed_by: null });
+      }
+    }
     if (!res.ok && res.status === 400) res = await post(withGateway);
     if (!res.ok && res.status === 400) res = await post(withTopUp);
     // Kolom top-up belum dimigrasi di database: ulangi tanpa kolom tersebut.
@@ -316,9 +411,10 @@ export async function syncKeyToSupabase(keyRecord: KeyRecord): Promise<boolean> 
     status: keyRecord.status,
     created_at: keyRecord.createdAt,
   };
+  const safeKeyUserId = asValidUuid(keyRecord.userId);
   const withOwner = {
     ...base,
-    user_id: keyRecord.userId || null,
+    user_id: safeKeyUserId,
     user_email: keyRecord.userEmail || null,
     label: keyRecord.label || null,
     updated_at: keyRecord.updatedAt || new Date().toISOString(),
@@ -337,6 +433,10 @@ export async function syncKeyToSupabase(keyRecord: KeyRecord): Promise<boolean> 
 
   try {
     let res = await post(withOwner);
+    // Jika 409 (FK violation karena row profiles belum ada), ulangi dengan user_id: null
+    if (!res.ok && res.status === 409) {
+      res = await post({ ...withOwner, user_id: null });
+    }
     if (!res.ok && res.status === 400) res = await post(base);
 
     if (res.ok) {
@@ -477,4 +577,133 @@ export async function syncBidirectionalStore(): Promise<{
     localKeysTotal: Object.keys(localDb.keys).length,
     localOrdersTotal: Object.keys(localDb.orders).length,
   };
+}
+
+export type AtomicConfirmOrderCode =
+  | "claimed"
+  | "already_paid"
+  | "not_found"
+  | "expired"
+  | "target_key_not_found"
+  | "target_key_inactive"
+  | "missing_key_material";
+
+export type AtomicConfirmOrderResult = {
+  resultCode: AtomicConfirmOrderCode;
+  keyHash: string | null;
+  newBalance: number;
+  paidAt: string | null;
+  isTopUp: boolean;
+};
+
+/**
+ * Eksekusi konfirmasi & approval order secara atomik di PostgreSQL via RPC `confirm_order_atomic`.
+ * Mengembalikan `null` jika Supabase service_role belum aktif atau RPC belum dideploy di database.
+ */
+export async function confirmOrderAtomicInSupabase(params: {
+  orderId: string;
+  newKeyHash?: string;
+  newKeyLast4?: string;
+  newKeyPlaintext?: string;
+  ownerUserId?: string;
+  reviewedBy?: string;
+  adminNotes?: string;
+  checkExpiry?: boolean;
+  ttlSeconds?: number;
+}): Promise<AtomicConfirmOrderResult | null> {
+  const { url, key, isConfigured, isServiceRole } = getSupabaseConfig();
+  if (!isConfigured || !isServiceRole) return null;
+
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/confirm_order_atomic`, {
+      method: "POST",
+      headers: getHeaders(key),
+      body: JSON.stringify({
+        p_order_id: params.orderId,
+        p_new_key_hash: params.newKeyHash ?? null,
+        p_new_key_last4: params.newKeyLast4 ?? null,
+        p_new_key_plaintext: params.newKeyPlaintext ?? null,
+        p_owner_user_id: asValidUuid(params.ownerUserId) ?? null,
+        p_reviewed_by: asValidUuid(params.reviewedBy) ?? null,
+        p_admin_notes: params.adminNotes ?? null,
+        p_check_expiry: params.checkExpiry ?? true,
+        p_ttl_seconds: params.ttlSeconds ?? 900,
+      }),
+    });
+    if (!res.ok) return null;
+    const raw = await res.json().catch(() => null);
+    const row = Array.isArray(raw) ? raw[0] : raw;
+    if (!row || !row.result_code) return null;
+    return {
+      resultCode: row.result_code as AtomicConfirmOrderCode,
+      keyHash: row.key_hash ?? null,
+      newBalance: Number(row.new_balance ?? 0),
+      paidAt: row.paid_at ?? null,
+      isTopUp: Boolean(row.is_top_up),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Penyesuaian saldo atomik di PostgreSQL via RPC `adjust_key_balance_atomic`.
+ * Mengembalikan `null` jika RPC belum tersedia.
+ */
+export async function adjustKeyBalanceAtomicInSupabase(
+  keyHash: string,
+  deltaAmount: number
+): Promise<{ success: boolean; newBalance: number } | null> {
+  const { url, key, isConfigured, isServiceRole } = getSupabaseConfig();
+  if (!isConfigured || !isServiceRole) return null;
+
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/adjust_key_balance_atomic`, {
+      method: "POST",
+      headers: getHeaders(key),
+      body: JSON.stringify({
+        target_key_hash: keyHash,
+        delta_amount: Math.round(deltaAmount),
+      }),
+    });
+    if (!res.ok) return null;
+    const raw = await res.json().catch(() => null);
+    const row = Array.isArray(raw) ? raw[0] : raw;
+    if (!row || typeof row.success === "undefined") return null;
+    return {
+      success: Boolean(row.success),
+      newBalance: Math.max(0, Number(row.new_balance ?? 0)),
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Ambil One-Time API Key reveal secara atomik di PostgreSQL via RPC `consume_order_reveal_atomic`.
+ * Mengembalikan `null` jika RPC belum tersedia.
+ */
+export async function consumeOrderRevealAtomicInSupabase(
+  orderId: string
+): Promise<{ revealed: boolean; apiKey: string | null } | null> {
+  const { url, key, isConfigured, isServiceRole } = getSupabaseConfig();
+  if (!isConfigured || !isServiceRole) return null;
+
+  try {
+    const res = await fetch(`${url}/rest/v1/rpc/consume_order_reveal_atomic`, {
+      method: "POST",
+      headers: getHeaders(key),
+      body: JSON.stringify({ p_order_id: orderId }),
+    });
+    if (!res.ok) return null;
+    const raw = await res.json().catch(() => null);
+    const row = Array.isArray(raw) ? raw[0] : raw;
+    if (!row || typeof row.revealed === "undefined") return null;
+    return {
+      revealed: Boolean(row.revealed),
+      apiKey: row.api_key ?? null,
+    };
+  } catch {
+    return null;
+  }
 }

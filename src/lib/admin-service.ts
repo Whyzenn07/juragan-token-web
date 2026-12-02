@@ -21,6 +21,10 @@ import {
   type UserRole,
 } from "./store";
 import {
+  adjustKeyBalanceAtomicInSupabase,
+  confirmOrderAtomicInSupabase,
+  fetchKeyFromSupabase,
+  fetchOrderFromSupabase,
   getSupabaseConfig,
   rowToKey,
   rowToOrder,
@@ -544,6 +548,131 @@ export async function adminApproveOrder(
     );
 
     const now = new Date().toISOString();
+    const cleanedNotes = adminNotes?.trim() ? adminNotes.trim().slice(0, 300) : undefined;
+
+    // Jalur 1: Eksekusi atomik di PostgreSQL via confirm_order_atomic (anti-race-condition lintas instance)
+    if (getSupabaseConfig().isConfigured && getSupabaseConfig().isServiceRole) {
+      const candidateKey = existing.isTopUp ? undefined : generateApiKey();
+      const candidateHash = candidateKey ? sha256(candidateKey) : undefined;
+      const atomic = await confirmOrderAtomicInSupabase({
+        orderId,
+        newKeyHash: candidateHash,
+        newKeyLast4: candidateKey?.slice(-4),
+        newKeyPlaintext: candidateKey,
+        ownerUserId: owner?.id || existing.userId,
+        reviewedBy: admin.id,
+        adminNotes: cleanedNotes,
+        checkExpiry: false,
+      });
+
+      if (atomic) {
+        if (atomic.resultCode === "not_found") {
+          return { ok: false, status: 404, error: "Pesanan tidak ditemukan." };
+        }
+        if (atomic.resultCode === "expired") {
+          return { ok: false, status: 409, error: "Pesanan berstatus expired dan tidak dapat disetujui." };
+        }
+        if (atomic.resultCode === "target_key_not_found") {
+          return { ok: false, status: 404, error: "API Key target top-up tidak ditemukan." };
+        }
+        if (atomic.resultCode === "target_key_inactive") {
+          return { ok: false, status: 400, error: "API Key target tidak aktif dan tidak dapat menerima top-up." };
+        }
+        if (atomic.resultCode === "already_paid") {
+          const latestOrder = (await fetchOrderFromSupabase(orderId)) ?? existing;
+          await mutate((db) => {
+            db.orders[orderId] = latestOrder;
+          });
+          return { ok: true, order: latestOrder };
+        }
+        if (atomic.resultCode === "claimed") {
+          const [remoteOrder, remoteKey] = await Promise.all([
+            fetchOrderFromSupabase(orderId),
+            atomic.keyHash ? fetchKeyFromSupabase(atomic.keyHash) : Promise.resolve(null),
+          ]);
+
+          const fallbackKey: KeyRecord | undefined = atomic.keyHash
+            ? {
+                hash: atomic.keyHash,
+                last4: candidateKey ? candidateKey.slice(-4) : "xxxx",
+                orderId: existing.id,
+                userId: owner?.id || existing.userId,
+                userEmail: existing.customerEmail.toLowerCase(),
+                label: existing.packageName,
+                planName: existing.packageName,
+                estPackage: existing.estPackage,
+                balanceIdr: atomic.newBalance || existing.baseIdr,
+                createdAt: atomic.paidAt || now,
+                updatedAt: now,
+                status: "active",
+                accountTier: existing.accountTier || "standard",
+                companyName: existing.companyName,
+                department: existing.department,
+                allowedIps: [],
+              }
+            : undefined;
+          const syncedKey = remoteKey ?? fallbackKey;
+          const paidOrder: Order = remoteOrder ?? {
+            ...existing,
+            userId: owner?.id || existing.userId,
+            status: "paid",
+            paidAt: atomic.paidAt || now,
+            keyHash: atomic.keyHash || existing.keyHash,
+            pendingReveal: candidateKey || existing.pendingReveal,
+            adminNotes: cleanedNotes ?? existing.adminNotes,
+            reviewedBy: admin.id,
+            reviewedAt: now,
+          };
+
+          await mutate((db) => {
+            db.orders[paidOrder.id] = paidOrder;
+            if (syncedKey) db.keys[syncedKey.hash] = syncedKey;
+          });
+
+          if (candidateKey) {
+            try {
+              const mail = await sendReceiptEmail({
+                customerEmail: paidOrder.customerEmail,
+                customerName: paidOrder.customerName,
+                invoiceId: paidOrder.id,
+                packageName: paidOrder.packageName,
+                priceIdr: paidOrder.totalIdr,
+                paymentMethod: paidOrder.methodName,
+                apiKey: candidateKey,
+              });
+              paidOrder.emailStatus = mail.status;
+              paidOrder.emailMessage = mail.message;
+              await mutate((db) => {
+                if (db.orders[paidOrder.id]) {
+                  db.orders[paidOrder.id].emailStatus = mail.status;
+                  db.orders[paidOrder.id].emailMessage = mail.message;
+                }
+              });
+              await syncOrderToSupabase(paidOrder);
+            } catch {
+              paidOrder.emailStatus = "error";
+            }
+          }
+
+          await recordAdminAudit({
+            admin,
+            action: "order.approve",
+            targetType: "order",
+            targetId: paidOrder.id,
+            details: {
+              customerEmail: paidOrder.customerEmail,
+              totalIdr: paidOrder.totalIdr,
+              keyLast4: syncedKey?.last4 ?? candidateKey?.slice(-4) ?? "xxxx",
+              isTopUp: Boolean(paidOrder.isTopUp),
+            },
+          });
+
+          return { ok: true, order: paidOrder, issuedKey: candidateKey, keyRecord: syncedKey };
+        }
+      }
+    }
+
+    // Jalur 2: Fallback Local Store / saat RPC belum dideploy
     let issuedKey: string | undefined;
     let updatedKeyRecord: KeyRecord | undefined;
 
@@ -920,12 +1049,20 @@ export async function adminControlKey(input: {
     if (!Number.isFinite(delta) || delta === 0 || Math.abs(delta) > 100_000_000) {
       return { ok: false, status: 400, error: "Nominal penyesuaian saldo tidak valid." };
     }
-    const nextBalance = Math.max(0, Math.min(100_000_000, existing.balanceIdr + delta));
+
+    let nextBalance = Math.max(0, Math.min(100_000_000, existing.balanceIdr + delta));
+    const atomicAdjust = await adjustKeyBalanceAtomicInSupabase(existing.hash, delta);
+    if (atomicAdjust?.success) {
+      nextBalance = atomicAdjust.newBalance;
+    }
+
     const updated: KeyRecord = { ...existing, balanceIdr: nextBalance, updatedAt: now };
     await mutate((db) => {
       db.keys[updated.hash] = updated;
     });
-    await syncKeyToSupabase(updated);
+    if (!atomicAdjust) {
+      await syncKeyToSupabase(updated);
+    }
 
     await recordAdminAudit({
       admin: input.admin,
