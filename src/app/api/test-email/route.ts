@@ -20,8 +20,15 @@ export async function GET(req: NextRequest) {
   }
 
   const { searchParams } = new URL(req.url);
-  const targetEmail = searchParams.get("to")?.trim() || "wahyuargomu123@gmail.com";
-  const customerName = searchParams.get("name")?.trim() || "Wahyu Argo";
+  const targetEmail = searchParams.get("to")?.trim() || process.env.GMAIL_USER?.trim() || "";
+  const customerName = searchParams.get("name")?.trim() || "Pelanggan Uji";
+
+  if (!targetEmail) {
+    return NextResponse.json(
+      { success: false, error: "Sertakan parameter ?to=alamat@email.com untuk pengiriman email uji." },
+      { status: 400 }
+    );
+  }
 
   const gmailUser = process.env.GMAIL_USER?.trim();
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim();
@@ -39,9 +46,9 @@ export async function GET(req: NextRequest) {
         success: false,
         configured: false,
         targetEmail,
-        error: "Kredensial Gmail belum dikonfigurasi di file .env.local",
+        error: "Kredensial Gmail belum dikonfigurasi pada environment server",
         currentConfig: {
-          GMAIL_USER: gmailUser || "(kosong)",
+          GMAIL_USER: gmailUser ? "configured" : "(kosong)",
           GMAIL_APP_PASSWORD: gmailPass ? "********" : "(kosong)",
           GMAIL_FROM_NAME: process.env.GMAIL_FROM_NAME || "Juragan Token Indonesia",
         },

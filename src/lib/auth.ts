@@ -74,13 +74,16 @@ export async function isSupabaseGoogleOAuthEnabled(): Promise<boolean> {
 }
 
 /**
- * Cocokkan kredensial login dengan akun yang di-seed untuk produksi.
- * Digunakan saat Supabase Auth belum punya user tersebut (auto-provision via Admin API).
+ * Cocokkan kredensial login dengan akun yang di-seed (KHUSUS local/non-hardened development).
+ * Dinonaktifkan permanen pada NODE_ENV="production" atau PRODUCTION_HARDENED="true".
  */
 export function getSeededAccountMatch(
   email: string,
   password: string
 ): { email: string; fullName: string; role: UserRole } | null {
+  if (IS_PROD || (process.env.PRODUCTION_HARDENED || "").trim().toLowerCase() === "true") {
+    return null;
+  }
   const adminEmail = getAdminEmails()[0] || "admin@juragantoken.id";
   const seeded: { email: string; password: string; fullName: string; role: UserRole }[] = [
     { email: adminEmail, password: "Admin12345!", fullName: "Admin Juragantoken", role: "admin" },

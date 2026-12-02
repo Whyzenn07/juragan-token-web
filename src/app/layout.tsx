@@ -8,7 +8,13 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const appUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://api.tokotokenai.com").trim().replace(/\/+$/, "");
+const appUrl = (
+  process.env.NEXT_PUBLIC_APP_URL ||
+  process.env.URL ||
+  "https://juragan-token-web.netlify.app"
+)
+  .trim()
+  .replace(/\/+$/, "");
 
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),

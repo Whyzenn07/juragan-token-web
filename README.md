@@ -1,6 +1,6 @@
 # 🪐 Juragan Token — Universal AI Gateway & Prepaid LLM Token Marketplace
 
-[![Live Demo Vercel](https://img.shields.io/badge/Live_Demo-Vercel-000000?style=for-the-badge&logo=vercel&logoColor=white)](https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/)
+[![Live Production](https://img.shields.io/badge/Live-Netlify-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://juragan-token-web.netlify.app/)
 [![Next.js](https://img.shields.io/badge/Next.js-16.4.2-black?style=flat&logo=next.js)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3.0-blue?style=flat&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=flat&logo=typescript)](https://www.typescriptlang.org/)
@@ -16,9 +16,9 @@
 
 | Halaman / Layanan | URL Live Demo | Kegunaan Uji Coba |
 | :--- | :--- | :--- |
-| **🏠 Aplikasi Utama & Checkout** | https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/ | Jelajahi katalog 66 model AI, kalkulator hemat, alur checkout QRIS/VA/e-Wallet, serta cek saldo API Key. |
-| **📚 Dokumentasi & API Tester** | https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/docs | Uji request OpenAI-compatible (`/v1/chat/completions`) dan lihat contoh konfigurasi IDE/SDK. |
-| **🩺 Status 4 Pilar Sistem** | https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/status | Monitoring real-time koneksi Supabase, SMTP Gmail, adapter Payment Gateway, dan Upstream LLM Engine. |
+| **🏠 Aplikasi Utama & Checkout** | https://juragan-token-web.netlify.app/ | Jelajahi katalog 66 model AI, kalkulator hemat, alur checkout QRIS/VA/e-Wallet, serta cek saldo API Key. |
+| **📚 Dokumentasi & API Tester** | https://juragan-token-web.netlify.app/docs | Uji request OpenAI-compatible (`/v1/chat/completions`) dan lihat contoh konfigurasi IDE/SDK. |
+| **🩺 Status 4 Pilar Sistem** | https://juragan-token-web.netlify.app/status | Monitoring real-time koneksi Supabase, SMTP Gmail, adapter Payment Gateway, dan Upstream LLM Engine. |
 
 > **Catatan Uji Coba:** Pada lingkungan demo (`DEMO_MODE=true`), tombol simulasi konfirmasi pembayaran dapat digunakan untuk mengetes penerbitan Virtual API Key `jt-live-...` dan pengiriman invoice email secara end-to-end.
 
@@ -205,7 +205,7 @@ NEXT_PUBLIC_DEMO_MODE="true"
 # Kredensial spesifik provider: TRIPAY_*, MIDTRANS_*, XENDIT_* (lihat .env.example)
 
 # 3. Domain, WhatsApp CS, & Email Struk
-NEXT_PUBLIC_APP_URL="https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app"
+NEXT_PUBLIC_APP_URL="https://juragan-token-web.netlify.app"
 NEXT_PUBLIC_WHATSAPP_NUMBER="6281226983990"
 GMAIL_USER="your-email@gmail.com"
 GMAIL_APP_PASSWORD="xxxx xxxx xxxx xxxx"
@@ -262,13 +262,13 @@ ADMIN_SECRET="your-random-32-chars-secret"
 
 ## 8. Panduan Integrasi Klien (Cursor, Python, cURL)
 
-> Untuk menguji langsung ke deployment Vercel saat ini, gunakan Base URL:
-> **`https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/api/v1`**
+> Untuk menguji langsung ke deployment produksi saat ini, gunakan Base URL:
+> **`https://juragan-token-web.netlify.app/api/v1`**
 
 ### A. Cursor IDE / Windsurf / Cline
 1. Buka **Settings → Models** (atau OpenAI Compatible Provider).
 2. Aktifkan **Override OpenAI Base URL** dan isi:
-   `https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/api/v1`
+   `https://juragan-token-web.netlify.app/api/v1`
 3. Masukkan API Key `jt-live-...` hasil checkout/simulasi.
 
 ### B. Python (`openai` SDK)
@@ -276,7 +276,7 @@ ADMIN_SECRET="your-random-32-chars-secret"
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/api/v1",
+    base_url="https://juragan-token-web.netlify.app/api/v1",
     api_key="jt-live-xxxx",
 )
 
@@ -292,7 +292,7 @@ for chunk in stream:
 
 ### C. cURL Quick Test
 ```bash
-curl -X POST "https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/api/v1/chat/completions" \
+curl -X POST "https://juragan-token-web.netlify.app/api/v1/chat/completions" \
   -H "Authorization: Bearer jt-live-xxxx" \
   -H "Content-Type: application/json" \
   -d '{

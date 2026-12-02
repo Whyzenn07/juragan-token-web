@@ -107,9 +107,7 @@ Seluruh pengembangan pada branch `feat/enterprise-revamp-v3` mencakup **7 fase u
    npm run dev
    ```
 3. Buka browser ke `http://localhost:3000`.
-   > **Catatan Mode Lokal:** Jika `.env.local` belum diisi kredensial Supabase, sistem otomatis berjalan pada **Mode Development Lokal** (data tersimpan di `data/store.json`) dengan akun bawaan:
-   > - **Admin Demo:** `admin@juragantoken.id` / `Admin12345!`
-   > - **User Demo:** `budi.dev@gmail.com` / `UserDemo123!`
+   > **Catatan Mode Lokal:** Jika `.env.local` belum diisi kredensial Supabase, sistem otomatis berjalan pada **Mode Development Lokal** (data tersimpan di `data/store.json`) dengan akun uji lokal development (`admin@juragantoken.id` / `<password-admin-lokal>` dan `budi.dev@gmail.com` / `<password-demo-lokal>`). Akun seed bawaan ini otomatis dinonaktifkan pada mode produksi.
 
 ---
 
@@ -146,7 +144,7 @@ Seluruh pengembangan pada branch `feat/enterprise-revamp-v3` mencakup **7 fase u
 ---
 
 ### Tahap 4 — Alur Panel Admin (`/admin`): Verifikasi SS, Invoice, Penerbitan Key, & IP Whitelist
-1. Masuk melalui `/login` sebagai Admin (`admin@juragantoken.id` / `Admin12345!`) — otomatis diarahkan ke **`/admin`**.
+1. Masuk melalui `/login` sebagai akun Admin (email yang terdaftar pada `ADMIN_EMAILS`) — otomatis diarahkan ke **`/admin`**.
 2. **Tab `Ringkasan`**: Pantau jumlah pesanan pending, total transaksi lunas + total bukti SS terlampir, API Key aktif, serta klik **`Periksa`** pada antrean verifikasi cepat.
 3. **Tab `Pesanan & Invoice`**:
    - Gunakan filter pill (`Semua`, `Menunggu`, `Lunas`, `Ada Bukti SS`) atau kotak pencarian nomor invoice/Gmail/referensi.

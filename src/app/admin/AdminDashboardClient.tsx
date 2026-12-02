@@ -287,53 +287,64 @@ export function AdminDashboardClient() {
         setRefreshing(true);
       }
       try {
-        const ts = Date.now();
-        const reqOpts: RequestInit = { cache: "no-store", credentials: "same-origin" };
-        const [ovRes, ordRes, keyRes, usrRes] = await Promise.all([
-          fetch(`/api/admin/overview?_ts=${ts}`, reqOpts),
-          fetch(`/api/admin/orders?_ts=${ts}`, reqOpts),
-          fetch(`/api/admin/keys?_ts=${ts}`, reqOpts),
-          fetch(`/api/admin/users?_ts=${ts}`, reqOpts),
-        ]);
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const ts = Date.now();
+          const reqOpts: RequestInit = { cache: "no-store", credentials: "same-origin" };
+          const [ovRes, ordRes, keyRes, usrRes] = await Promise.all([
+            fetch(`/api/admin/overview?_ts=${ts}`, reqOpts),
+            fetch(`/api/admin/orders?_ts=${ts}`, reqOpts),
+            fetch(`/api/admin/keys?_ts=${ts}`, reqOpts),
+            fetch(`/api/admin/users?_ts=${ts}`, reqOpts),
+          ]);
 
-        if ([ovRes, ordRes, keyRes, usrRes].some((r) => r.status === 401)) {
-          window.location.replace("/login?next=/admin");
+          if ([ovRes, ordRes, keyRes, usrRes].some((r) => r.status === 401)) {
+            if (attempt === 0) {
+              const refreshRes = await fetch("/api/auth/refresh", {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+              }).catch(() => null);
+              if (refreshRes?.ok) continue;
+            }
+            window.location.replace("/login?next=/admin");
+            return;
+          }
+          if (ovRes.status === 403) {
+            setAuthError("Akun Anda tidak memiliki hak akses Administrator.");
+            return;
+          }
+          if ([ovRes, ordRes, keyRes, usrRes].some((r) => !r.ok)) {
+            throw new Error("HTTP error saat memuat data admin");
+          }
+
+          const [ovData, ordData, keyData, usrData] = await Promise.all([
+            ovRes.json(),
+            ordRes.json(),
+            keyRes.json(),
+            usrRes.json(),
+          ]);
+
+          if (ovData.success) {
+            setAdminUser(ovData.admin);
+            setStats(ovData.stats);
+            setAuditLogs(ovData.recentAuditLogs || []);
+          }
+          if (ordData.success) setOrders(ordData.orders || []);
+          if (keyData.success) setKeys(keyData.keys || []);
+          if (usrData.success) setUsers(usrData.users || []);
+
+          setLastUpdatedAt(
+            new Intl.DateTimeFormat("id-ID", {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+            }).format(new Date())
+          );
+
+          if (opts?.manual) {
+            showToast("success", "Data panel admin berhasil diperbarui.");
+          }
           return;
-        }
-        if (ovRes.status === 403) {
-          setAuthError("Akun Anda tidak memiliki hak akses Administrator.");
-          return;
-        }
-        if ([ovRes, ordRes, keyRes, usrRes].some((r) => !r.ok)) {
-          throw new Error("HTTP error saat memuat data admin");
-        }
-
-        const [ovData, ordData, keyData, usrData] = await Promise.all([
-          ovRes.json(),
-          ordRes.json(),
-          keyRes.json(),
-          usrRes.json(),
-        ]);
-
-        if (ovData.success) {
-          setAdminUser(ovData.admin);
-          setStats(ovData.stats);
-          setAuditLogs(ovData.recentAuditLogs || []);
-        }
-        if (ordData.success) setOrders(ordData.orders || []);
-        if (keyData.success) setKeys(keyData.keys || []);
-        if (usrData.success) setUsers(usrData.users || []);
-
-        setLastUpdatedAt(
-          new Intl.DateTimeFormat("id-ID", {
-            hour: "2-digit",
-            minute: "2-digit",
-            second: "2-digit",
-          }).format(new Date())
-        );
-
-        if (opts?.manual) {
-          showToast("success", "Data panel admin berhasil diperbarui.");
         }
       } catch {
         showToast("error", "Gagal memuat ulang data panel admin. Periksa koneksi server.");

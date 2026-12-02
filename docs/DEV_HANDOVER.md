@@ -114,7 +114,7 @@ Adapter pembayaran outbound ([`src/lib/payment-gateway.ts`](../src/lib/payment-g
 
 ### Langkah 1: Daftarkan URL Webhook di Dashboard Provider
 ```text
-https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/api/webhooks/payment
+https://juragan-token-web.netlify.app/api/webhooks/payment
 ```
 
 ### Langkah 2: Variabel Environment di Vercel (Pilih Salah Satu)
@@ -175,7 +175,7 @@ Setelah mengisi environment variables dan redeploy:
 1. Buka halaman **`/status`** untuk memverifikasi 4 indikator pilar hijau (Supabase, SMTP, Payment Gateway, Upstream AI).
 2. Lakukan pengujian cURL via endpoint OpenAI-compatible:
 ```bash
-curl -X POST https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/api/v1/chat/completions \
+curl -X POST https://juragan-token-web.netlify.app/api/v1/chat/completions \
   -H "Authorization: Bearer jt-live-xxxx" \
   -H "Content-Type: application/json" \
   -d '{
@@ -185,7 +185,7 @@ curl -X POST https://juragan-token-web-retail-git-main-whyzenn07s-projects.verce
 ```
 3. Lakukan pengujian cURL via endpoint Anthropic native (Claude Code CLI):
 ```bash
-curl -X POST https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app/api/v1/messages \
+curl -X POST https://juragan-token-web.netlify.app/api/v1/messages \
   -H "x-api-key: jt-live-xxxx" \
   -H "anthropic-version: 2023-06-01" \
   -H "Content-Type: application/json" \

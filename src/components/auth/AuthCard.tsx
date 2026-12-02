@@ -302,9 +302,7 @@ export function AuthCard({ mode }: AuthCardProps) {
           <div className="jt-dev-hint">
             <strong>Mode Development Lokal Aktif:</strong>
             <br />
-            Admin Panel: <code>admin@juragantoken.id</code> / <code>Admin12345!</code>
-            <br />
-            User Demo: <code>budi.dev@gmail.com</code> / <code>UserDemo123!</code>
+            Masuk menggunakan akun lokal development atau daftar akun baru melalui tab Sign Up.
           </div>
         )}
       </div>

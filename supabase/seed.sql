@@ -25,8 +25,8 @@ insert into public.orders (
 (
     'INV-JT-MVY1Q58O4A6D',
     '9ea5f1ff576e7388659a9a4675a69b4d926a3613c2631e1b059a9356bb3d2954',
-    'wolly',
-    'wumboloji284@gmail.com',
+    'Rina Kusuma',
+    'rina.dev@example.com',
     '081226983990',
     'pkt-skripsi-koding',
     'Paket Skripsi & Koding',
@@ -35,7 +35,7 @@ insert into public.orders (
     'qris', 'QRIS SingaPay (Instan)',
     'paid', '2026-11-01T16:30:11.978Z', '2026-11-01T16:30:33.595Z',
     '6a75d91bd9f9983c39543d218b69187cdece401142e21be3811fdcb461bac42c',
-    'simulated', 'Mode simulasi: kredensial Gmail belum diisi, email untuk wumboloji284@gmail.com tidak dikirim.'
+    'simulated', 'Mode simulasi: kredensial Gmail belum diisi, email untuk rina.dev@example.com tidak dikirim.'
 ),
 (
     'INV-JT-MVY1VXFYFF4C',

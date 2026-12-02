@@ -454,26 +454,37 @@ export function UserDashboardClient() {
         setRefreshing(true);
       }
       try {
-        const res = await fetch(`/api/user/dashboard?_ts=${Date.now()}`, {
-          cache: "no-store",
-          credentials: "same-origin",
-        });
-        if (res.status === 401) {
-          window.location.replace("/login?next=/dashboard");
-          return;
-        }
-        if (!res.ok) {
-          throw new Error("Gagal memuat portal akun.");
-        }
-        const json = await res.json();
-        if (json.success) {
-          setData(json);
-          setProfileFullName((prev) => prev || json.user?.fullName || "");
-          if (opts?.manual) {
-            showToast("success", "Data portal akun berhasil diperbarui.");
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const res = await fetch(`/api/user/dashboard?_ts=${Date.now()}`, {
+            cache: "no-store",
+            credentials: "same-origin",
+          });
+          if (res.status === 401) {
+            if (attempt === 0) {
+              const refreshRes = await fetch("/api/auth/refresh", {
+                method: "POST",
+                credentials: "same-origin",
+                cache: "no-store",
+              }).catch(() => null);
+              if (refreshRes?.ok) continue;
+            }
+            window.location.replace("/login?next=/dashboard");
+            return;
           }
-        } else {
-          showToast("error", json.error || "Gagal memuat ulang data portal akun.");
+          if (!res.ok) {
+            throw new Error("Gagal memuat portal akun.");
+          }
+          const json = await res.json();
+          if (json.success) {
+            setData(json);
+            setProfileFullName((prev) => prev || json.user?.fullName || "");
+            if (opts?.manual) {
+              showToast("success", "Data portal akun berhasil diperbarui.");
+            }
+          } else {
+            showToast("error", json.error || "Gagal memuat ulang data portal akun.");
+          }
+          return;
         }
       } catch {
         showToast("error", "Gagal memuat ulang data portal akun.");
