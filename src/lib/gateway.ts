@@ -246,19 +246,10 @@ export function getUpstreamEngineOrigin(engineUrl?: string): string {
  * Dapat ditimpa secara dinamis tanpa ubah kode lewat env `UPSTREAM_MODEL_ALIAS_JSON`.
  */
 export const DEFAULT_UPSTREAM_MODEL_ALIASES: Readonly<Record<string, string>> = {
-  "claude-opus-5-5": "claude-opus-4-6",
-  "claude-sonnet-5-5": "claude-sonnet-4-6",
-  "claude-haiku-5-5": "claude-haiku-4-5",
-  "claude-fable-5-2": "claude-opus-4-6",
-  "claude-fable-5-1": "claude-sonnet-4-6",
-  "claude-opus-4-8": "claude-opus-4-6",
+  "claude-fable-5-2": "claude-fable-5-1",
   "gpt-6.2-astra": "gpt-5.5",
-  "gpt-6.1-sol": "gpt-5.5",
-  "gpt-5.6-terra": "gpt-5.5",
-  "gpt-6-luna": "gpt-5.5",
-  "gemini-4-carbon": "gemini-3.1-pro-preview",
-  "gemini-4-argon": "gemini-3.1-pro",
-  "gemini-3.8-flash": "gemini-3.5-flash",
+  "gpt-6.1-sol": "gpt-6-sol",
+  "gemini-4-carbon": "gemini-4-argon",
 };
 
 function parseCustomAliasOverrides(): Record<string, string> {
@@ -293,6 +284,59 @@ export function resolveUpstreamModelAlias(inputModel: string): string {
   };
   const mapped = merged[clean.toLowerCase()];
   return mapped && mapped.trim() ? mapped.trim() : clean;
+}
+
+/**
+ * Mengembalikan daftar kandidat model Anthropic sekeluarga yang terurut dan terdeduplikasi
+ * untuk failover otomatis saat pool upstream tertentu sedang penuh/503.
+ */
+export function getClaudeFallbackModels(primaryModel: string): string[] {
+  const primary = (primaryModel || "").trim();
+  const lower = primary.toLowerCase();
+  let fallbacks: string[];
+  if (lower.includes("haiku")) {
+    fallbacks = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-sonnet-5-5", "claude-sonnet-5"];
+  } else if (lower.includes("opus")) {
+    fallbacks = [
+      "claude-opus-5-5",
+      "claude-opus-5",
+      "claude-opus-4-8",
+      "claude-opus-4-7",
+      "claude-opus-4-6",
+      "claude-sonnet-5-5",
+    ];
+  } else if (lower.includes("fable")) {
+    fallbacks = ["claude-fable-5-1", "claude-fable-5", "claude-opus-5-5", "claude-sonnet-5-5"];
+  } else {
+    fallbacks = [
+      "claude-sonnet-5-5",
+      "claude-sonnet-5",
+      "claude-sonnet-4-6",
+      "claude-haiku-5-5",
+      "claude-haiku-4-5",
+    ];
+  }
+
+  const seen = new Set<string>();
+  const ordered: string[] = [];
+  for (const candidate of [primary, ...fallbacks]) {
+    if (candidate && !seen.has(candidate)) {
+      seen.add(candidate);
+      ordered.push(candidate);
+    }
+  }
+  return ordered;
+}
+
+/**
+ * Mengembalikan kandidat model Google AI Studio langsung untuk endpoint `/v1beta/models`.
+ */
+export function getGeminiDirectCandidates(requestedModel: string): string[] {
+  const lower = (requestedModel || "").toLowerCase();
+  if (lower.includes("pro")) {
+    return ["gemini-pro-latest", "gemini-flash-lite-latest", "gemini-flash-latest"];
+  }
+  return ["gemini-flash-lite-latest", "gemini-flash-latest"];
 }
 
 /**

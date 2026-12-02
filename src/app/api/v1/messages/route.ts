@@ -8,6 +8,7 @@ import {
   estimateMinimumRequestCost,
   estimatePromptTokens,
   estimateTokensFromText,
+  getClaudeFallbackModels,
   getUpstreamEngineStatus,
   MAX_CONCURRENT_STREAMS,
   recordUsageLog,
@@ -152,11 +153,7 @@ export async function POST(req: NextRequest) {
       : 4096;
 
   const upstreamModel = resolveUpstreamModelAlias(requestedModel);
-  const upstreamPayload = {
-    ...body,
-    model: upstreamModel,
-    max_tokens: normalizedMaxTokens,
-  };
+  const candidates = getClaudeFallbackModels(upstreamModel);
 
   const upstreamHeaders: Record<string, string> = {
     "Content-Type": "application/json",
@@ -168,22 +165,58 @@ export async function POST(req: NextRequest) {
   };
 
   try {
-    const upstreamRes = await fetch(`${engineStatus.engineUrl}/messages`, {
-      method: "POST",
-      headers: upstreamHeaders,
-      body: JSON.stringify(upstreamPayload),
-    });
+    let upstreamRes: Response | null = null;
+    let usedUpstreamModel = upstreamModel;
+    let lastStatus = 502;
+    let lastType = "api_error";
+    let lastMessage = "";
 
-    if (!upstreamRes.ok) {
-      freeSlot();
-      const errBody = (await upstreamRes.json().catch(() => ({}))) as {
+    for (const candidate of candidates) {
+      const upstreamPayload = {
+        ...body,
+        model: candidate,
+        max_tokens: normalizedMaxTokens,
+      };
+      const res = await fetch(`${engineStatus.engineUrl}/messages`, {
+        method: "POST",
+        headers: upstreamHeaders,
+        body: JSON.stringify(upstreamPayload),
+      });
+
+      if (res.ok) {
+        upstreamRes = res;
+        usedUpstreamModel = candidate;
+        break;
+      }
+
+      lastStatus = res.status;
+      const errBody = (await res.json().catch(() => ({}))) as {
+        type?: string;
+        message?: string;
         error?: { message?: string; type?: string };
       };
-      const rawMessage = sanitizeUpstreamErrorMessage(String(errBody?.error?.message || ""));
+      lastMessage = sanitizeUpstreamErrorMessage(
+        String(errBody?.error?.message || errBody?.message || "")
+      );
+      lastType = errBody?.error?.type || errBody?.type || "api_error";
+
+      const isRetryable =
+        res.status === 503 ||
+        res.status === 502 ||
+        res.status === 404 ||
+        res.status === 500 ||
+        res.status === 429;
+      if (!isRetryable) {
+        break;
+      }
+    }
+
+    if (!upstreamRes) {
+      freeSlot();
       return anthropicError(
-        upstreamRes.status,
-        errBody?.error?.type || "api_error",
-        rawMessage || `Engine upstream mengembalikan status ${upstreamRes.status}.`
+        lastStatus,
+        lastType,
+        lastMessage || `Engine upstream mengembalikan status ${lastStatus}.`
       );
     }
 
@@ -245,6 +278,7 @@ export async function POST(req: NextRequest) {
           "Cache-Control": "no-cache",
           Connection: "keep-alive",
           "x-juragan-model": requestedModel,
+          "x-juragan-upstream-model": usedUpstreamModel,
         },
       });
     }
@@ -281,6 +315,7 @@ export async function POST(req: NextRequest) {
       headers: {
         ...CORS_HEADERS,
         "x-juragan-model": requestedModel,
+        "x-juragan-upstream-model": usedUpstreamModel,
         "x-juragan-cost-idr": String(costIdr),
         "x-juragan-balance-remaining-idr": String(remainingBal),
       },

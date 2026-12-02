@@ -7,6 +7,7 @@ import {
   deductKeyBalance,
   estimateMinimumRequestCost,
   estimateTokensFromText,
+  getGeminiDirectCandidates,
   getUpstreamEngineOrigin,
   getUpstreamEngineStatus,
   MAX_CONCURRENT_STREAMS,
@@ -139,48 +140,112 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     );
   }
 
-  const targetActionUrl = `${requestedModel}:${action}`;
+  const querySuffix = req.nextUrl.searchParams.get("alt")
+    ? `?alt=${encodeURIComponent(req.nextUrl.searchParams.get("alt")!)}`
+    : "";
   const isDirectGemini = Boolean(geminiKey) && !engineStatus.routeAllToCentralEngine;
-  const upstreamModel = isDirectGemini
-    ? requestedModel
-    : resolveUpstreamModelAlias(requestedModel);
-  const upstreamUrl = isDirectGemini
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${targetActionUrl}`
-    : `${getUpstreamEngineOrigin(engineStatus.engineUrl)}/v1beta/models/${upstreamModel}:${action}`;
+  const resolvedEngineModel = resolveUpstreamModelAlias(requestedModel);
+  const engineOrigin = getUpstreamEngineOrigin(engineStatus.engineUrl);
 
-  const headers: Record<string, string> = {
+  const engineHeaders: Record<string, string> = {
     "Content-Type": "application/json",
+    Authorization: `Bearer ${engineKey}`,
+    "x-goog-api-key": engineKey,
+    "x-juragan-client-key": auth.keyHash,
+    "x-juragan-retail-origin": "juragan-token-web",
   };
+
+  type GeminiTarget = {
+    url: string;
+    headers: Record<string, string>;
+    modelUsed: string;
+  };
+  const targets: GeminiTarget[] = [];
+
   if (isDirectGemini) {
     const keyPool = geminiKey.split(",").map((k) => k.trim()).filter(Boolean);
-    headers["x-goog-api-key"] = keyPool[Math.floor(Math.random() * keyPool.length)] || geminiKey;
+    const googleKey = keyPool[Math.floor(Math.random() * keyPool.length)] || geminiKey;
+    const directHeaders: Record<string, string> = {
+      "Content-Type": "application/json",
+      "x-goog-api-key": googleKey,
+    };
+    for (const candidate of getGeminiDirectCandidates(requestedModel)) {
+      targets.push({
+        url: `https://generativelanguage.googleapis.com/v1beta/models/${candidate}:${action}${querySuffix}`,
+        headers: directHeaders,
+        modelUsed: candidate,
+      });
+    }
+    if (engineKey) {
+      targets.push({
+        url: `${engineOrigin}/v1beta/models/${resolvedEngineModel}:${action}${querySuffix}`,
+        headers: engineHeaders,
+        modelUsed: resolvedEngineModel,
+      });
+    }
   } else {
-    headers["Authorization"] = `Bearer ${engineKey}`;
-    headers["x-goog-api-key"] = engineKey;
-    headers["x-juragan-client-key"] = auth.keyHash;
-    headers["x-juragan-retail-origin"] = "juragan-token-web";
+    targets.push({
+      url: `${engineOrigin}/v1beta/models/${resolvedEngineModel}:${action}${querySuffix}`,
+      headers: engineHeaders,
+      modelUsed: resolvedEngineModel,
+    });
+    if (resolvedEngineModel.toLowerCase() !== "gemini-3.5-flash") {
+      targets.push({
+        url: `${engineOrigin}/v1beta/models/gemini-3.5-flash:${action}${querySuffix}`,
+        headers: engineHeaders,
+        modelUsed: "gemini-3.5-flash",
+      });
+    }
   }
 
   try {
-    const querySuffix = req.nextUrl.searchParams.get("alt")
-      ? `?alt=${encodeURIComponent(req.nextUrl.searchParams.get("alt")!)}`
-      : "";
-    const upstreamRes = await fetch(`${upstreamUrl}${querySuffix}`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
+    let upstreamRes: Response | null = null;
+    let usedUpstreamModel = resolvedEngineModel;
+    let lastStatus = 502;
+    let lastErrStatus = "UNAVAILABLE";
+    let lastMsg = "";
 
-    if (!upstreamRes.ok) {
-      freeSlot();
-      const errBody = (await upstreamRes.json().catch(() => ({}))) as {
+    for (const target of targets) {
+      const res = await fetch(target.url, {
+        method: "POST",
+        headers: target.headers,
+        body: JSON.stringify(body),
+      });
+
+      if (res.ok) {
+        upstreamRes = res;
+        usedUpstreamModel = target.modelUsed;
+        break;
+      }
+
+      lastStatus = res.status;
+      const errBody = (await res.json().catch(() => ({}))) as {
+        type?: string;
+        message?: string;
         error?: { message?: string; status?: string };
       };
-      const rawMessage = sanitizeUpstreamErrorMessage(String(errBody?.error?.message || ""));
+      lastMsg = sanitizeUpstreamErrorMessage(
+        String(errBody?.error?.message || errBody?.message || "")
+      );
+      lastErrStatus = errBody?.error?.status || errBody?.type || "INTERNAL";
+
+      const isRetryable =
+        res.status === 503 ||
+        res.status === 502 ||
+        res.status === 429 ||
+        res.status === 404 ||
+        res.status === 500;
+      if (!isRetryable) {
+        break;
+      }
+    }
+
+    if (!upstreamRes) {
+      freeSlot();
       return geminiError(
-        upstreamRes.status,
-        errBody?.error?.status || "INTERNAL",
-        rawMessage || `Engine Gemini mengembalikan status ${upstreamRes.status}.`
+        lastStatus,
+        lastErrStatus,
+        lastMsg || `Engine Gemini mengembalikan status ${lastStatus}.`
       );
     }
 
@@ -234,6 +299,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
           "Content-Type": upstreamRes.headers.get("content-type") || "text/event-stream",
           "Cache-Control": "no-cache",
           "x-juragan-model": requestedModel,
+          "x-juragan-upstream-model": usedUpstreamModel,
         },
       });
     }
@@ -269,6 +335,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
       headers: {
         ...CORS_HEADERS,
         "x-juragan-model": requestedModel,
+        "x-juragan-upstream-model": usedUpstreamModel,
         "x-juragan-cost-idr": String(costIdr),
         "x-juragan-balance-remaining-idr": String(remainingBal),
       },
