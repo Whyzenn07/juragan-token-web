@@ -365,30 +365,55 @@ export async function fetchKeyFromSupabase(hash: string): Promise<KeyRecord | nu
   }
 }
 
+function mapUsageLogRow(r: Record<string, unknown>, fallbackKeyHash = ""): UsageLog {
+  return {
+    id: String(r.id ?? ""),
+    keyHash: String(r.key_hash ?? fallbackKeyHash),
+    keyLast4: String(r.key_last4 ?? ""),
+    model: String(r.model ?? "gemini-3.5-flash"),
+    provider: String(r.provider ?? "gemini"),
+    promptTokens: Number(r.prompt_tokens ?? 0),
+    completionTokens: Number(r.completion_tokens ?? 0),
+    totalTokens: Number(r.total_tokens ?? 0),
+    costIdr: Number(r.cost_idr ?? 0),
+    remainingBalanceIdr: Number(r.remaining_balance_idr ?? 0),
+    createdAt: String(r.created_at ?? new Date().toISOString()),
+  };
+}
+
 export async function fetchUsageLogsFromSupabase(keyHash: string, limit = 10): Promise<UsageLog[]> {
   const { url, key, isConfigured } = getSupabaseConfig();
   if (!isConfigured) return [];
   try {
     const res = await fetch(
       `${url}/rest/v1/usage_logs?key_hash=eq.${encodeURIComponent(keyHash)}&select=*&order=created_at.desc&limit=${limit}`,
-      { headers: getHeaders(key) }
+      { headers: getHeaders(key), cache: "no-store" }
     );
     if (!res.ok) return [];
     const rows = await res.json();
     if (!Array.isArray(rows)) return [];
-    return rows.map((r: Record<string, unknown>) => ({
-      id: String(r.id ?? ""),
-      keyHash: String(r.key_hash ?? keyHash),
-      keyLast4: String(r.key_last4 ?? ""),
-      model: String(r.model ?? "gemini-3.5-flash"),
-      provider: String(r.provider ?? "gemini"),
-      promptTokens: Number(r.prompt_tokens ?? 0),
-      completionTokens: Number(r.completion_tokens ?? 0),
-      totalTokens: Number(r.total_tokens ?? 0),
-      costIdr: Number(r.cost_idr ?? 0),
-      remainingBalanceIdr: Number(r.remaining_balance_idr ?? 0),
-      createdAt: String(r.created_at ?? new Date().toISOString()),
-    }));
+    return rows.map((r: Record<string, unknown>) => mapUsageLogRow(r, keyHash));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchUsageLogsForKeysFromSupabase(keyHashes: string[], limit = 100): Promise<UsageLog[]> {
+  const { url, key, isConfigured } = getSupabaseConfig();
+  if (!isConfigured || keyHashes.length === 0) return [];
+  const safeHashes = Array.from(
+    new Set(keyHashes.map((h) => h.trim()).filter((h) => /^[a-f0-9]{16,128}$/i.test(h)))
+  );
+  if (safeHashes.length === 0) return [];
+  try {
+    const res = await fetch(
+      `${url}/rest/v1/usage_logs?key_hash=in.(${safeHashes.join(",")})&select=*&order=created_at.desc&limit=${limit}`,
+      { headers: getHeaders(key), cache: "no-store" }
+    );
+    if (!res.ok) return [];
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return [];
+    return rows.map((r: Record<string, unknown>) => mapUsageLogRow(r));
   } catch {
     return [];
   }

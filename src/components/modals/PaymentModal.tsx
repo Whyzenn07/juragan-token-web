@@ -248,6 +248,9 @@ export function PaymentModal({
   }, [open, initialPkg, initialMode, initialTargetKey, model]);
 
   const adminWaNumber = process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "6281226983990";
+  const isDemoConfirmUiEnabled =
+    process.env.NEXT_PUBLIC_DEMO_MODE === "true" ||
+    (process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE !== "false");
 
   const handleClose = () => {
     setStep("checkout");
@@ -621,6 +624,53 @@ export function PaymentModal({
       }
     } catch {
       alert("Gagal memproses verifikasi pembayaran.");
+    } finally {
+      setIsConfirming(false);
+    }
+  };
+
+  const handleCheckPaymentStatus = async () => {
+    if (!invoiceId || !orderToken) return;
+    setIsConfirming(true);
+    try {
+      const readRes = await fetch(`/api/orders/${invoiceId}`, {
+        headers: { "x-order-token": orderToken },
+      });
+      const readData = await readRes.json();
+      if (readRes.ok && readData.success && readData.order) {
+        const order = readData.order;
+        if (order.status === "paid") {
+          if (order.apiKey) {
+            setApiKeyGenerated(order.apiKey);
+            try {
+              sessionStorage.setItem("jt_last_api_key", order.apiKey);
+            } catch {
+              // ignore
+            }
+          }
+          if (order.paidAt) setPaidAt(order.paidAt);
+          if (order.emailStatus) setEmailStatus(order.emailStatus);
+          if (order.emailMessage) setEmailMessage(order.emailMessage);
+
+          setTransitionConfig({
+            badge: "PEMBAYARAN TERVERIFIKASI",
+            title: "Pembayaran Berhasil Diterima!",
+            subtitle: "Sinkronisasi mutasi & mengaktifkan API Key universal Anda...",
+          });
+          setIsTransitioning(true);
+          await new Promise((resolve) => setTimeout(resolve, 1200));
+          setIsTransitioning(false);
+          setStep("success");
+        } else {
+          alert(
+            "Pembayaran masih menunggu verifikasi. Jika sudah transfer, unggah bukti di Portal Pelanggan atau hubungi Admin WhatsApp."
+          );
+        }
+      } else {
+        alert(readData.error || "Gagal memeriksa status pembayaran.");
+      }
+    } catch {
+      alert("Gagal terhubung ke server saat memeriksa status pembayaran.");
     } finally {
       setIsConfirming(false);
     }
@@ -2846,11 +2896,17 @@ Mohon dibantu konfirmasi ya!`;
             <button
               type="button"
               className="cpv-verify-btn"
-              onClick={handleSimulateSuccess}
+              onClick={isDemoConfirmUiEnabled ? handleSimulateSuccess : handleCheckPaymentStatus}
               disabled={isConfirming}
             >
               <Icon name="check" size={16} />
-              <span>{isConfirming ? "Memeriksa Status..." : "Cek Status Pembayaran (Selesai)"}</span>
+              <span>
+                {isConfirming
+                  ? "Memeriksa Status..."
+                  : isDemoConfirmUiEnabled
+                  ? "Cek Status Pembayaran (Selesai)"
+                  : "Periksa Status Pembayaran"}
+              </span>
             </button>
 
             <button

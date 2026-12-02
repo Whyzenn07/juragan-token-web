@@ -247,7 +247,14 @@ export function AuthCard({ mode }: AuthCardProps) {
           </div>
 
           <div className="jt-field">
-            <label htmlFor="auth-password">Kata Sandi</label>
+            <div className="jt-label-row">
+              <label htmlFor="auth-password">Kata Sandi</label>
+              {mode === "login" && (
+                <Link href="/forgot-password" className="jt-forgot-link">
+                  Lupa kata sandi?
+                </Link>
+              )}
+            </div>
             <input
               id="auth-password"
               type="password"

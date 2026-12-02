@@ -19,6 +19,47 @@ export type SendReceiptResult = { status: "sent" | "simulated"; messageId?: stri
 const escapeHtml = (value: string) =>
   value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+function resolveEmailSmtpConfig() {
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim();
+  const fromName = process.env.GMAIL_FROM_NAME?.trim() || "Juragan Token Indonesia";
+  const isConfigured = Boolean(
+    gmailUser && gmailPass && !gmailPass.includes("xxxx") && gmailUser.includes("@")
+  );
+  return { gmailUser, gmailPass, fromName, isConfigured };
+}
+
+function resolvePublicWebOrigin(): string {
+  const fallbackOrigin = "https://juragan-token-web.netlify.app";
+  const isValidPublicOrigin = (val?: string) =>
+    Boolean(
+      val &&
+        val.startsWith("http") &&
+        !val.includes("localhost") &&
+        !val.includes("127.0.0.1") &&
+        !val.includes("tokotokenai.com") &&
+        !val.includes("juragan-token-web-retail.vercel.app")
+    );
+
+  return (
+    isValidPublicOrigin(process.env.NEXT_PUBLIC_APP_URL)
+      ? process.env.NEXT_PUBLIC_APP_URL!
+      : isValidPublicOrigin(process.env.URL)
+      ? process.env.URL!
+      : isValidPublicOrigin(process.env.DEPLOY_PRIME_URL)
+      ? process.env.DEPLOY_PRIME_URL!
+      : isValidPublicOrigin(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined)
+      ? `https://${process.env.VERCEL_URL}`
+      : isValidPublicOrigin(
+          process.env.VERCEL_PROJECT_PRODUCTION_URL
+            ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+            : undefined
+        )
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : fallbackOrigin
+  ).replace(/\/+$/, "");
+}
+
 /** Dipanggil hanya dari server setelah pembayaran terkonfirmasi. Melempar error jika SMTP gagal. */
 export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<SendReceiptResult> {
   const {
@@ -63,35 +104,7 @@ export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<Sen
     ? `+62 ${adminWaRaw.slice(2, 5)}-${adminWaRaw.slice(5, 9)}-${adminWaRaw.slice(9)}`
     : `+${adminWaRaw}`;
 
-  // Domain asal aset publik: pastikan mengarah ke hosting frontend publik yang valid (hindari localhost & alias 404)
-  const fallbackOrigin = "https://juragan-token-web-retail-git-main-whyzenn07s-projects.vercel.app";
-  const isValidPublicOrigin = (val?: string) =>
-    Boolean(
-      val &&
-        val.startsWith("http") &&
-        !val.includes("localhost") &&
-        !val.includes("127.0.0.1") &&
-        !val.includes("tokotokenai.com") &&
-        !val.includes("juragan-token-web-retail.vercel.app")
-    );
-
-  const webOrigin = (
-    isValidPublicOrigin(process.env.NEXT_PUBLIC_APP_URL)
-      ? process.env.NEXT_PUBLIC_APP_URL!
-      : isValidPublicOrigin(process.env.URL)
-      ? process.env.URL!
-      : isValidPublicOrigin(process.env.DEPLOY_PRIME_URL)
-      ? process.env.DEPLOY_PRIME_URL!
-      : isValidPublicOrigin(process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : undefined)
-      ? `https://${process.env.VERCEL_URL}`
-      : isValidPublicOrigin(
-          process.env.VERCEL_PROJECT_PRODUCTION_URL
-            ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-            : undefined
-        )
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : fallbackOrigin
-  ).replace(/\/+$/, "");
+  const webOrigin = resolvePublicWebOrigin();
 
   const badgeUrl = `${webOrigin}/assets/email/success-check-badge.png`;
 
@@ -118,18 +131,9 @@ export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<Sen
     // Fallback ke badgeUrl HTTPS apabila pembacaan file lokal gagal
   }
 
-  const gmailUser = process.env.GMAIL_USER?.trim();
-  const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim();
-  const fromName  = process.env.GMAIL_FROM_NAME?.trim() || "Juragan Token Indonesia";
+  const { gmailUser, gmailPass, fromName, isConfigured } = resolveEmailSmtpConfig();
 
-  const isConfigured = Boolean(
-    gmailUser &&
-    gmailPass &&
-    !gmailPass.includes("xxxx") &&
-    gmailUser.includes("@")
-  );
-
-  if (!isConfigured) {
+  if (!isConfigured || !gmailUser || !gmailPass) {
     console.log(`[SIMULASI EMAIL] Ke: ${customerEmail} | Invoice: ${invoiceId} | Paket: ${payload.packageName}`);
     return {
       status: "simulated",
@@ -141,7 +145,7 @@ export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<Sen
     service: "gmail",
     auth: {
       user: gmailUser,
-      pass: gmailPass?.replace(/\s+/g, ""),
+      pass: gmailPass.replace(/\s+/g, ""),
     },
   });
 
@@ -357,6 +361,105 @@ export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<Sen
     attachments: badgeAttachments,
   });
   console.log(`[EMAIL BERHASIL] ID: ${info.messageId} dikirim ke ${customerEmail}`);
+
+  return { status: "sent", messageId: info.messageId };
+}
+
+export interface SendPasswordResetPayload {
+  customerName: string;
+  customerEmail: string;
+  resetUrl: string;
+  expiresMinutes?: number;
+}
+
+export async function sendPasswordResetEmail(
+  payload: SendPasswordResetPayload
+): Promise<SendReceiptResult> {
+  const { gmailUser, gmailPass, fromName, isConfigured } = resolveEmailSmtpConfig();
+  if (!isConfigured || !gmailUser || !gmailPass) {
+    console.log(`[SIMULASI RESET EMAIL] Ke: ${payload.customerEmail} | URL: ${payload.resetUrl}`);
+    return {
+      status: "simulated",
+      message: `Mode simulasi: kredensial Gmail belum diisi, tautan reset untuk ${payload.customerEmail} tidak dikirim via SMTP.`,
+    };
+  }
+
+  const safeName = escapeHtml(payload.customerName || "Pengguna");
+  const safeResetUrl = escapeHtml(payload.resetUrl);
+  const expiresMinutes = payload.expiresMinutes ?? 30;
+  const webOrigin = resolvePublicWebOrigin();
+  const adminWaRaw = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "6281226983990").replace(
+    /[^0-9]/g,
+    ""
+  );
+
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+      user: gmailUser,
+      pass: gmailPass.replace(/\s+/g, ""),
+    },
+  });
+
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reset Kata Sandi — Juragan Token</title>
+</head>
+<body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8fafc;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="540" cellspacing="0" cellpadding="0" border="0" style="max-width:540px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background:#0a2d75;padding:22px 26px;color:#ffffff;">
+              <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;">juragantoken.</div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">PT Rejeki Digital Cemerlang · Keamanan Akun Portal</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px;">
+              <h1 style="margin:0 0 10px 0;font-size:19px;font-weight:800;color:#0f172a;">Permintaan Reset Kata Sandi</h1>
+              <p style="margin:0 0 14px 0;font-size:14px;line-height:1.6;color:#334155;">
+                Halo <strong>${safeName}</strong>, kami menerima permintaan untuk mengatur ulang kata sandi akun Portal Juragan Token Anda.
+              </p>
+              <div style="margin:22px 0;">
+                <a href="${safeResetUrl}" target="_blank" style="display:inline-block;background:#0a58ca;color:#ffffff;text-decoration:none;font-size:14px;font-weight:700;padding:12px 22px;border-radius:10px;">
+                  Buat Kata Sandi Baru &rarr;
+                </a>
+              </div>
+              <p style="margin:0 0 12px 0;font-size:12.5px;line-height:1.6;color:#475569;">
+                Tautan ini berlaku selama <strong>${expiresMinutes} menit</strong> dan hanya dapat dipakai satu kali. Jika tombol di atas tidak berfungsi, salin URL berikut ke browser Anda:
+              </p>
+              <div style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;font-family:monospace;font-size:11.5px;word-break:break-all;color:#0f172a;margin-bottom:18px;">
+                ${safeResetUrl}
+              </div>
+              <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:11px 13px;font-size:12px;color:#92400e;line-height:1.5;">
+                Jika Anda tidak pernah meminta reset kata sandi, abaikan email ini. Kata sandi akun Anda tetap aman dan tidak berubah.
+              </div>
+              <div style="margin-top:20px;padding-top:16px;border-top:1px solid #f1f5f9;font-size:12px;color:#64748b;text-align:center;">
+                <a href="${webOrigin}" style="color:#0a58ca;text-decoration:none;font-weight:600;">Portal Juragan Token</a>
+                &nbsp;&bull;&nbsp;
+                <a href="https://wa.me/${adminWaRaw}" style="color:#16a34a;text-decoration:none;font-weight:600;">WhatsApp Admin</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const info = await transporter.sendMail({
+    from: `"${fromName}" <${gmailUser}>`,
+    to: payload.customerEmail,
+    subject: "Reset Kata Sandi Akun — Juragan Token Indonesia",
+    html,
+  });
+  console.log(`[RESET EMAIL BERHASIL] ID: ${info.messageId} dikirim ke ${payload.customerEmail}`);
 
   return { status: "sent", messageId: info.messageId };
 }

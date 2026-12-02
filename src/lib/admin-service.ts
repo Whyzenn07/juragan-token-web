@@ -6,7 +6,14 @@ import {
   sha256,
 } from "./keys";
 import { retailPackages } from "@/data/catalog";
-import { ensureLocalDevSeed, isAdminEmail, recordAdminAudit } from "./auth";
+import {
+  ensureLocalDevSeed,
+  getSupabaseAuthConfig,
+  hashPassword,
+  isAdminEmail,
+  recordAdminAudit,
+  verifyPassword,
+} from "./auth";
 import { sendReceiptEmail } from "./receipt-email";
 import {
   mutate,
@@ -17,6 +24,7 @@ import {
   type KeyStatus,
   type Order,
   type OrderStatus,
+  type UsageLog,
   type UserProfile,
   type UserRole,
 } from "./store";
@@ -25,6 +33,7 @@ import {
   confirmOrderAtomicInSupabase,
   fetchKeyFromSupabase,
   fetchOrderFromSupabase,
+  fetchUsageLogsForKeysFromSupabase,
   getSupabaseConfig,
   rowToKey,
   rowToOrder,
@@ -1228,8 +1237,28 @@ export async function getUserDashboardData(user: UserProfile) {
     (k) => k.userId === user.id || k.ownerEmail.toLowerCase() === emailLower
   );
 
+  const myKeyHashes = myKeys.map((k) => k.hash);
+  const hashSet = new Set(myKeyHashes);
+  const [remoteLogs, localLogs] = await Promise.all([
+    fetchUsageLogsForKeysFromSupabase(myKeyHashes, 100),
+    query((db) => (db.usageLogs || []).filter((l) => hashSet.has(l.keyHash))),
+  ]);
+
+  const logMap = new Map<string, UsageLog>();
+  for (const l of localLogs) {
+    logMap.set(l.id, l);
+  }
+  for (const l of remoteLogs) {
+    logMap.set(l.id, l);
+  }
+  const usageLogs = Array.from(logMap.values())
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .slice(0, 100);
+
   const activeKeys = myKeys.filter((k) => k.status === "active");
   const totalBalanceIdr = activeKeys.reduce((acc, k) => acc + k.balanceIdr, 0);
+  const totalTokensUsed = usageLogs.reduce((acc, l) => acc + (l.totalTokens || 0), 0);
+  const totalUsageCostIdr = usageLogs.reduce((acc, l) => acc + (l.costIdr || 0), 0);
 
   return {
     user,
@@ -1239,10 +1268,321 @@ export async function getUserDashboardData(user: UserProfile) {
       totalBalanceIdr,
       totalOrdersCount: myOrders.length,
       pendingOrdersCount: myOrders.filter((o) => o.status === "pending").length,
+      totalApiRequests: usageLogs.length,
+      totalTokensUsed,
+      totalUsageCostIdr,
     },
     keys: myKeys,
     orders: myOrders,
+    usageLogs,
   };
+}
+
+const _keyOperationLocks = new Map<string, Promise<unknown>>();
+
+async function withKeyOperationLock<T>(hash: string, fn: () => Promise<T>): Promise<T> {
+  const prev = _keyOperationLocks.get(hash) ?? Promise.resolve();
+  const next = prev.catch(() => undefined).then(fn);
+  const sentinel = next.catch(() => undefined);
+  _keyOperationLocks.set(hash, sentinel);
+  try {
+    return await next;
+  } finally {
+    if (_keyOperationLocks.get(hash) === sentinel) {
+      _keyOperationLocks.delete(hash);
+    }
+  }
+}
+
+/**
+ * Kontrol mandiri API Key oleh pemilik yang sedang login (Rotate / Revoke) dengan proteksi IDOR & concurrency lock.
+ */
+export async function userControlOwnKey(
+  user: UserProfile,
+  input: { hash: string; action: "rotate" | "revoke" }
+): Promise<
+  | { ok: true; key: KeyRecord; rotatedPlaintextKey?: string; newKey?: KeyRecord }
+  | { ok: false; status: number; error: string }
+> {
+  const hash = input.hash.trim();
+  if (!hash) {
+    return { ok: false, status: 400, error: "Hash API Key tidak valid." };
+  }
+
+  return withKeyOperationLock(hash, async () => {
+    let existing = await fetchKeyFromSupabase(hash);
+    if (!existing) {
+      existing = await query((db) => db.keys[hash] ?? null);
+    }
+    if (!existing) {
+      const all = await listAllKeys();
+      existing = all.find((k) => k.hash === hash) ?? null;
+    }
+    if (!existing) {
+      return { ok: false, status: 404, error: "API Key tidak ditemukan." };
+    }
+
+    const emailLower = user.email.toLowerCase();
+    const isOwner =
+      (existing.userId && existing.userId === user.id) ||
+      (existing.userEmail && existing.userEmail.toLowerCase() === emailLower);
+    if (!isOwner) {
+      return { ok: false, status: 403, error: "Anda tidak memiliki izin mengelola API Key ini." };
+    }
+
+    const now = new Date().toISOString();
+
+    if (input.action === "revoke") {
+      if (existing.status === "revoked") {
+        return { ok: false, status: 409, error: "API Key ini sudah dalam status revoked." };
+      }
+      const updated: KeyRecord = {
+        ...existing,
+        status: "revoked",
+        updatedAt: now,
+      };
+      await mutate((db) => {
+        db.keys[updated.hash] = updated;
+      });
+      await syncKeyToSupabase(updated);
+
+      await recordAdminAudit({
+        admin: user,
+        action: "user.key.revoke",
+        targetType: "key",
+        targetId: existing.last4,
+        details: { userEmail: user.email, selfService: true },
+      });
+
+      return { ok: true, key: updated };
+    }
+
+    if (input.action === "rotate") {
+      if (existing.status !== "active") {
+        return {
+          ok: false,
+          status: 409,
+          error: "Hanya API Key berstatus aktif yang dapat dirotasi.",
+        };
+      }
+
+      const revokedOld: KeyRecord = {
+        ...existing,
+        status: "revoked",
+        balanceIdr: 0,
+        updatedAt: now,
+      };
+      const newPlaintext = generateApiKey();
+      const newHash = sha256(newPlaintext);
+      const replacement: KeyRecord = {
+        ...existing,
+        hash: newHash,
+        last4: newPlaintext.slice(-4),
+        userId: existing.userId || user.id,
+        userEmail: existing.userEmail || emailLower,
+        status: "active",
+        balanceIdr: existing.balanceIdr,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      await mutate((db) => {
+        db.keys[revokedOld.hash] = revokedOld;
+        db.keys[replacement.hash] = replacement;
+      });
+      await Promise.all([syncKeyToSupabase(revokedOld), syncKeyToSupabase(replacement)]);
+
+      await recordAdminAudit({
+        admin: user,
+        action: "user.key.rotate",
+        targetType: "key",
+        targetId: `${existing.last4}->${replacement.last4}`,
+        details: {
+          userEmail: user.email,
+          carriedBalanceIdr: replacement.balanceIdr,
+          selfService: true,
+        },
+      });
+
+      return {
+        ok: true,
+        key: revokedOld,
+        newKey: replacement,
+        rotatedPlaintextKey: newPlaintext,
+      };
+    }
+
+    return { ok: false, status: 400, error: "Aksi API Key tidak dikenali." };
+  });
+}
+
+/**
+ * Pembaruan profil mandiri (Nama Lengkap) di lokal & Supabase Auth + public.profiles.
+ */
+export async function userUpdateProfile(
+  user: UserProfile,
+  input: { fullName: string }
+): Promise<{ ok: true; user: UserProfile } | { ok: false; status: number; error: string }> {
+  const cleanName = (input.fullName || "").trim();
+  if (cleanName.length < 2 || cleanName.length > 80) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Nama lengkap wajib diisi (minimal 2 dan maksimal 80 karakter).",
+    };
+  }
+
+  const now = new Date().toISOString();
+
+  await mutate((db) => {
+    if (db.users?.[user.id]) {
+      db.users[user.id].fullName = cleanName;
+      db.users[user.id].updatedAt = now;
+    }
+  });
+
+  const supaAuth = getSupabaseAuthConfig();
+  if (supaAuth.isAdminConfigured) {
+    const adminHeaders = {
+      apikey: supaAuth.secretKey,
+      Authorization: `Bearer ${supaAuth.secretKey}`,
+      "Content-Type": "application/json",
+    };
+
+    const [profileRes, authRes] = await Promise.all([
+      fetch(`${supaAuth.url}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}`, {
+        method: "PATCH",
+        headers: adminHeaders,
+        body: JSON.stringify({ full_name: cleanName, updated_at: now }),
+      }),
+      fetch(`${supaAuth.url}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
+        method: "PUT",
+        headers: adminHeaders,
+        body: JSON.stringify({ user_metadata: { full_name: cleanName } }),
+      }),
+    ]);
+
+    if (!profileRes.ok && !authRes.ok) {
+      return {
+        ok: false,
+        status: 502,
+        error: "Gagal menyimpan pembaruan profil ke database cloud. Coba lagi sebentar.",
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    user: {
+      ...user,
+      fullName: cleanName,
+      updatedAt: now,
+    },
+  };
+}
+
+/**
+ * Ganti kata sandi mandiri setelah memverifikasi kata sandi saat ini.
+ */
+export async function userChangePassword(
+  user: UserProfile,
+  input: { currentPassword: string; newPassword: string }
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const currentPassword = input.currentPassword || "";
+  const newPassword = input.newPassword || "";
+
+  if (!currentPassword) {
+    return { ok: false, status: 400, error: "Kata sandi saat ini wajib diisi." };
+  }
+  if (newPassword.length < 8 || newPassword.length > 128) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Kata sandi baru harus terdiri dari 8 hingga 128 karakter.",
+    };
+  }
+  if (newPassword === currentPassword) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Kata sandi baru tidak boleh sama dengan kata sandi saat ini.",
+    };
+  }
+
+  const supaAuth = getSupabaseAuthConfig();
+
+  if (supaAuth.isAuthConfigured) {
+    try {
+      const verifyRes = await fetch(`${supaAuth.url}/auth/v1/token?grant_type=password`, {
+        method: "POST",
+        headers: {
+          apikey: supaAuth.publishableKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email: user.email, password: currentPassword }),
+      });
+
+      if (!verifyRes.ok) {
+        return { ok: false, status: 401, error: "Kata sandi saat ini tidak sesuai." };
+      }
+
+      if (!supaAuth.isAdminConfigured) {
+        return {
+          ok: false,
+          status: 503,
+          error: "Konfigurasi admin auth belum lengkap untuk memperbarui kata sandi.",
+        };
+      }
+
+      const updateRes = await fetch(
+        `${supaAuth.url}/auth/v1/admin/users/${encodeURIComponent(user.id)}`,
+        {
+          method: "PUT",
+          headers: {
+            apikey: supaAuth.secretKey,
+            Authorization: `Bearer ${supaAuth.secretKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ password: newPassword }),
+        }
+      );
+
+      if (!updateRes.ok) {
+        return {
+          ok: false,
+          status: 502,
+          error: "Gagal memperbarui kata sandi pada penyedia autentikasi.",
+        };
+      }
+
+      return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        status: 502,
+        error: "Terjadi gangguan koneksi ke layanan autentikasi.",
+      };
+    }
+  }
+
+  await ensureLocalDevSeed();
+  const account = await query((db) => db.users?.[user.id] ?? null);
+  if (!account) {
+    return { ok: false, status: 404, error: "Akun tidak ditemukan." };
+  }
+  if (!verifyPassword(currentPassword, account.passwordHash)) {
+    return { ok: false, status: 401, error: "Kata sandi saat ini tidak sesuai." };
+  }
+
+  const now = new Date().toISOString();
+  await mutate((db) => {
+    if (db.users?.[user.id]) {
+      db.users[user.id].passwordHash = hashPassword(newPassword);
+      db.users[user.id].updatedAt = now;
+    }
+  });
+
+  return { ok: true };
 }
 
 export async function createUserOrderRequest(

@@ -25,6 +25,7 @@ type HealthState = {
     provider: string;
     isLiveConfigured: boolean;
     demoMode: boolean;
+    productionHardened?: boolean;
     webhookEndpoint: string;
   };
   upstreamEngine: {
@@ -48,6 +49,7 @@ export function StatusClient() {
       provider: "manual",
       isLiveConfigured: false,
       demoMode: true,
+      productionHardened: false,
       webhookEndpoint: "/api/webhooks/payment",
     },
     upstreamEngine: {
@@ -148,10 +150,14 @@ export function StatusClient() {
       name: "Sistem Pembayaran QRIS & Settlement (Tripay / Midtrans / Xendit)",
       desc: health.paymentGateway.isLiveConfigured
         ? `Terhubung live ke provider ${health.paymentGateway.provider.toUpperCase()}`
+        : health.paymentGateway.productionHardened
+        ? "Mode produksi terkunci (fail-closed): simulasi konfirmasi mandiri dimatikan, settlement wajib via Payment Gateway / Admin"
         : "Adapter Outbound & Webhook siap — Menunggu API Key Payment Gateway dari Tim Developer",
       status: "operational",
       statusText: health.paymentGateway.isLiveConfigured
         ? `Live (${health.paymentGateway.provider.toUpperCase()})`
+        : health.paymentGateway.productionHardened
+        ? "Mode Produksi Terkunci (Admin/Manual)"
         : "Siap Handover (Mode Demo/Statis)",
       latency: "24ms",
     },

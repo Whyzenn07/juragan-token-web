@@ -3,12 +3,13 @@ import { confirmOrder, tokenMatches } from "@/lib/orders";
 import { query, mutate } from "@/lib/store";
 import { rateLimited, safeEqualHash, sha256 } from "@/lib/keys";
 import { fetchOrderFromSupabase } from "@/lib/supabase-sync";
+import { isDemoModeEnabled } from "@/lib/payment-gateway";
 
 /**
  * Konfirmasi pembayaran. Diizinkan untuk:
  *  - admin: header `x-admin-secret` sama dengan ADMIN_SECRET, atau
- *  - mode demo: DEMO_MODE !== "false" dan pemegang order token yang sah (tombol simulasi di modal).
- * Webhook SingaPay nanti cukup memanggil confirmOrder() yang sama setelah memverifikasi tanda tangannya.
+ *  - mode demo: `isDemoModeEnabled()` aktif dan pemegang order token yang sah (tombol simulasi di modal).
+ * Di produksi fail-closed (menolak konfirmasi mandiri jika `PRODUCTION_HARDENED=true` / `DEMO_MODE=false` / unset).
  */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
@@ -20,9 +21,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   const adminSecret = process.env.ADMIN_SECRET?.trim();
   const provided = req.headers.get("x-admin-secret");
   const isAdmin = Boolean(adminSecret && provided && safeEqualHash(sha256(adminSecret), sha256(provided)));
+  const demoEnabled = isDemoModeEnabled();
 
   let allowed = isAdmin;
-  if (!allowed && process.env.DEMO_MODE !== "false") {
+  if (!allowed && demoEnabled) {
     let order = await query((db) => db.orders[id]);
     if (!order) {
       const remote = await fetchOrderFromSupabase(id);
@@ -36,7 +38,16 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
     allowed = Boolean(order && tokenMatches(order, req.headers.get("x-order-token")));
   }
   if (!allowed) {
-    return NextResponse.json({ success: false, error: "Tidak diizinkan." }, { status: 403 });
+    return NextResponse.json(
+      {
+        success: false,
+        error:
+          !isAdmin && !demoEnabled
+            ? "Konfirmasi demo dinonaktifkan pada mode produksi. Pembayaran hanya dikonfirmasi melalui Payment Gateway atau Admin."
+            : "Tidak diizinkan.",
+      },
+      { status: 403 }
+    );
   }
 
   const result = await confirmOrder(id);

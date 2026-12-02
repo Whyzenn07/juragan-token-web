@@ -58,6 +58,10 @@ export async function GET(req: NextRequest) {
       paymentGateway,
       upstreamEngine,
     },
+    security: {
+      demoConfirmEnabled: paymentGateway.demoMode,
+      productionHardened: paymentGateway.productionHardened,
+    },
     localStore: localStats,
     hint: !health.schemaComplete
       ? "Skema penuh atau RPC atomik Supabase belum lengkap. Jalankan supabase/setup_all.sql di SQL Editor Supabase untuk mengaktifkan tabel profiles, admin_audit_logs, kolom B2B, dan proteksi anti-race-condition."

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import type { Order, UserProfile } from "@/lib/store";
+import type { Order, UsageLog, UserProfile } from "@/lib/store";
 import type { EnrichedKey } from "@/lib/admin-service";
 import { GATEWAY_BASE_URL, GATEWAY_ORIGIN, modelsCatalog } from "@/data/catalog";
 import { ProofUploadDropzone } from "@/components/portal/ProofUploadDropzone";
@@ -305,9 +305,13 @@ type DashboardData = {
     totalBalanceIdr: number;
     totalOrdersCount: number;
     pendingOrdersCount: number;
+    totalApiRequests?: number;
+    totalTokensUsed?: number;
+    totalUsageCostIdr?: number;
   };
   keys: EnrichedKey[];
   orders: Order[];
+  usageLogs: UsageLog[];
 };
 
 const formatIdr = (val: number) =>
@@ -344,10 +348,30 @@ export function UserDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [activeNav, setActiveNav] = useState<"overview" | "keys" | "orders">("overview");
+  const [activeNav, setActiveNav] = useState<"overview" | "keys" | "usage" | "orders" | "account">("overview");
   const [scrolled, setScrolled] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
+
+  const [usageKeyFilter, setUsageKeyFilter] = useState<string>("all");
+  const [keyActionConfirm, setKeyActionConfirm] = useState<{
+    key: EnrichedKey;
+    action: "rotate" | "revoke";
+  } | null>(null);
+  const [keyActionLoading, setKeyActionLoading] = useState(false);
+  const [rotatedResult, setRotatedResult] = useState<{
+    oldMasked: string;
+    newMasked: string;
+    plaintextKey: string;
+    balanceIdr: number;
+  } | null>(null);
+
+  const [profileFullName, setProfileFullName] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
 
   const [orderOpen, setOrderOpen] = useState(false);
   const [targetModelId, setTargetModelId] = useState("");
@@ -444,6 +468,7 @@ export function UserDashboardClient() {
         const json = await res.json();
         if (json.success) {
           setData(json);
+          setProfileFullName((prev) => prev || json.user?.fullName || "");
           if (opts?.manual) {
             showToast("success", "Data portal akun berhasil diperbarui.");
           }
@@ -503,7 +528,8 @@ export function UserDashboardClient() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (guideKey) setGuideKey(null);
+        if (keyActionConfirm && !keyActionLoading) setKeyActionConfirm(null);
+        else if (guideKey) setGuideKey(null);
         else if (inspectOrderId) setInspectOrderId(null);
         else if (orderOpen) setOrderOpen(false);
         else if (mobileNavOpen) setMobileNavOpen(false);
@@ -516,9 +542,9 @@ export function UserDashboardClient() {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [guideKey, inspectOrderId, orderOpen, mobileNavOpen]);
+  }, [keyActionConfirm, keyActionLoading, guideKey, inspectOrderId, orderOpen, mobileNavOpen]);
 
-  const scrollToSection = (section: "overview" | "keys" | "orders") => {
+  const scrollToSection = (section: "overview" | "keys" | "usage" | "orders" | "account") => {
     setActiveNav(section);
     setMobileNavOpen(false);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -528,7 +554,9 @@ export function UserDashboardClient() {
     }
     const idMap = {
       keys: "portal-keys",
+      usage: "portal-usage",
       orders: "portal-orders",
+      account: "portal-account",
     };
     const el = document.getElementById(idMap[section]);
     if (!el) return;
@@ -657,11 +685,122 @@ export function UserDashboardClient() {
     }
   };
 
+  const handleExecuteKeyAction = async () => {
+    if (!keyActionConfirm || keyActionLoading) return;
+    setKeyActionLoading(true);
+    try {
+      const res = await fetch("/api/user/keys", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          hash: keyActionConfirm.key.hash,
+          action: keyActionConfirm.action,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast("error", json.error || "Gagal memproses API Key.");
+        return;
+      }
+      if (keyActionConfirm.action === "rotate" && json.rotatedPlaintextKey) {
+        setRotatedResult({
+          oldMasked: keyActionConfirm.key.maskedKey,
+          newMasked: `jt-live-••••${String(json.rotatedPlaintextKey).slice(-4)}`,
+          plaintextKey: String(json.rotatedPlaintextKey),
+          balanceIdr: Number(json.newKey?.balanceIdr ?? keyActionConfirm.key.balanceIdr),
+        });
+        showToast("success", "API Key berhasil dirotasi. Salin dan simpan kunci baru Anda.");
+      } else {
+        showToast("success", `API Key ${keyActionConfirm.key.maskedKey} berhasil dicabut (revoked).`);
+      }
+      setKeyActionConfirm(null);
+      await loadData();
+    } catch {
+      showToast("error", "Gangguan koneksi saat memproses API Key.");
+    } finally {
+      setKeyActionLoading(false);
+    }
+  };
+
+  const handleUpdateProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingProfile) return;
+    setSavingProfile(true);
+    try {
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_profile",
+          fullName: profileFullName,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast("error", json.error || "Gagal memperbarui nama profil.");
+        return;
+      }
+      if (json.user?.fullName) {
+        setProfileFullName(json.user.fullName);
+      }
+      showToast("success", json.message || "Nama lengkap berhasil diperbarui.");
+      await loadData();
+    } catch {
+      showToast("error", "Gagal menyimpan pembaruan profil.");
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (savingPassword) return;
+    if (newPassword.length < 8) {
+      showToast("error", "Kata sandi baru minimal harus 8 karakter.");
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      showToast("error", "Konfirmasi kata sandi baru tidak cocok.");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "change_password",
+          currentPassword,
+          newPassword,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        showToast("error", json.error || "Gagal memperbarui kata sandi.");
+        return;
+      }
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmNewPassword("");
+      showToast("success", json.message || "Kata sandi akun berhasil diperbarui.");
+    } catch {
+      showToast("error", "Gagal memperbarui kata sandi akun.");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+
   if (loading || !data) {
     return <div className="jt-auth-shell">Memuat Portal Akun Anda...</div>;
   }
 
   const userInitials = getUserInitials(data.user.fullName);
+  const filteredUsageLogs =
+    usageKeyFilter === "all"
+      ? data.usageLogs ?? []
+      : (data.usageLogs ?? []).filter((log) => log.keyHash === usageKeyFilter);
+  const filteredTotalTokens = filteredUsageLogs.reduce((acc, l) => acc + (l.totalTokens || 0), 0);
+  const filteredTotalCostIdr = filteredUsageLogs.reduce((acc, l) => acc + (l.costIdr || 0), 0);
 
   return (
     <div>
@@ -706,6 +845,17 @@ export function UserDashboardClient() {
               </button>
               <button
                 type="button"
+                className={`usr-nav-pill ${activeNav === "usage" ? "is-active" : ""}`}
+                onClick={() => scrollToSection("usage")}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M3 3v18h18" />
+                  <path d="m19 9-5 5-4-4-3 3" />
+                </svg>
+                <span>Pemakaian</span>
+              </button>
+              <button
+                type="button"
                 className={`usr-nav-pill ${activeNav === "orders" ? "is-active" : ""}`}
                 onClick={() => scrollToSection("orders")}
               >
@@ -714,6 +864,17 @@ export function UserDashboardClient() {
                   <path d="M9 8h6M9 12h6M9 16h4" />
                 </svg>
                 <span>Pesanan</span>
+              </button>
+              <button
+                type="button"
+                className={`usr-nav-pill ${activeNav === "account" ? "is-active" : ""}`}
+                onClick={() => scrollToSection("account")}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
+                </svg>
+                <span>Akun</span>
               </button>
             </div>
           </nav>
@@ -793,10 +954,24 @@ export function UserDashboardClient() {
             </button>
             <button
               type="button"
+              className={`usr-drawer-item ${activeNav === "usage" ? "is-active" : ""}`}
+              onClick={() => scrollToSection("usage")}
+            >
+              <span>Riwayat Pemakaian ({(data.usageLogs ?? []).length})</span>
+            </button>
+            <button
+              type="button"
               className={`usr-drawer-item ${activeNav === "orders" ? "is-active" : ""}`}
               onClick={() => scrollToSection("orders")}
             >
               <span>Pesanan ({data.orders.length})</span>
+            </button>
+            <button
+              type="button"
+              className={`usr-drawer-item ${activeNav === "account" ? "is-active" : ""}`}
+              onClick={() => scrollToSection("account")}
+            >
+              <span>Profil &amp; Keamanan Akun</span>
             </button>
             <div className="usr-drawer-sep" />
             {data.user.role === "admin" && (
@@ -1007,6 +1182,49 @@ export function UserDashboardClient() {
               Panduan Integrasi ↗
             </Link>
           </div>
+
+          {rotatedResult && (
+            <div className="usr-reveal-card usr-rotated-banner" role="region" aria-label="API Key Baru Hasil Rotasi">
+              <div className="usr-reveal-head">
+                <div>
+                  <span className="jt-status active">ROTASI KEY BERHASIL</span>
+                  <h3>
+                    API Key Baru Siap Digunakan (Saldo {formatIdr(rotatedResult.balanceIdr)})
+                  </h3>
+                  <p>
+                    Kunci lama (<code>{rotatedResult.oldMasked}</code>) sudah dinonaktifkan permanen. Salin kunci baru Anda sekarang karena tidak akan ditampilkan lagi setelah ditutup.
+                  </p>
+                </div>
+              </div>
+              <div className="usr-reveal-keybox">
+                <code>{rotatedResult.plaintextKey}</code>
+                <button
+                  type="button"
+                  className="jt-btn-primary-solid"
+                  onClick={() =>
+                    void handleCopy(
+                      "rotated-key-copy",
+                      rotatedResult.plaintextKey,
+                      "API Key hasil rotasi berhasil disalin."
+                    )
+                  }
+                >
+                  {copiedTag === "rotated-key-copy" ? "Tersalin ✓" : "Salin API Key Baru"}
+                </button>
+              </div>
+              <div className="usr-reveal-foot">
+                <span>Pastikan konfigurasi `.env` / IDE Anda sudah diganti ke kunci baru.</span>
+                <button
+                  type="button"
+                  className="jt-btn-secondary-clean"
+                  onClick={() => setRotatedResult(null)}
+                >
+                  Saya Sudah Menyimpan Kunci Ini
+                </button>
+              </div>
+            </div>
+          )}
+
           {data.keys.length === 0 ? (
             <div className="usr-empty-state">
               <span className="usr-empty-icon" aria-hidden="true">
@@ -1037,7 +1255,7 @@ export function UserDashboardClient() {
                     <th>Sisa Saldo</th>
                     <th>Status</th>
                     <th>Dibuat</th>
-                    <th>Panduan</th>
+                    <th>Aksi Mandiri</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -1075,17 +1293,140 @@ export function UserDashboardClient() {
                       </td>
                       <td className="jt-cell-muted">{formatDate(k.createdAt)}</td>
                       <td>
-                        <button
-                          type="button"
-                          className="jt-btn-secondary-clean"
-                          onClick={() => {
-                            setGuideKey(k);
-                            setGuideModelId(targetModelId || "claude-opus-5-5");
-                          }}
-                        >
-                          Cara Pakai
-                        </button>
+                        <div className="usr-key-actions">
+                          <button
+                            type="button"
+                            className="jt-btn-secondary-clean"
+                            onClick={() => {
+                              setGuideKey(k);
+                              setGuideModelId(targetModelId || "claude-opus-5-5");
+                            }}
+                          >
+                            Cara Pakai
+                          </button>
+                          {k.status === "active" && (
+                            <>
+                              <button
+                                type="button"
+                                className="usr-btn-warn-soft"
+                                onClick={() => setKeyActionConfirm({ key: k, action: "rotate" })}
+                              >
+                                Rotasi
+                              </button>
+                              <button
+                                type="button"
+                                className="jt-btn-danger-ghost"
+                                onClick={() => setKeyActionConfirm({ key: k, action: "revoke" })}
+                              >
+                                Cabut
+                              </button>
+                            </>
+                          )}
+                        </div>
                       </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+
+        {/* Riwayat Pemakaian API (usage_logs) */}
+        <section id="portal-usage" className="jt-panel-card usr-section-anchor">
+          <div className="jt-panel-card-head">
+            <div>
+              <div className="usr-card-title-row">
+                <h2>Riwayat Pemakaian API</h2>
+                <span className="usr-count-pill">{filteredUsageLogs.length} request</span>
+              </div>
+              <span className="jt-cell-muted">
+                Log panggilan inferensi real-time, jumlah token prompt/output, biaya IDR, dan sisa saldo per permintaan.
+              </span>
+            </div>
+            {data.keys.length > 0 && (
+              <div className="usr-usage-toolbar">
+                <label htmlFor="usage-key-filter" className="jt-cell-muted" style={{ fontSize: "12px" }}>
+                  Filter Key:
+                </label>
+                <select
+                  id="usage-key-filter"
+                  className="jt-select"
+                  value={usageKeyFilter}
+                  onChange={(e) => setUsageKeyFilter(e.target.value)}
+                >
+                  <option value="all">Semua API Key ({data.keys.length})</option>
+                  {data.keys.map((k) => (
+                    <option key={k.hash} value={k.hash}>
+                      {k.maskedKey} ({k.label || k.status})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          <div className="usr-usage-stats-row">
+            <div className="usr-usage-stat-chip">
+              <span>Total Request</span>
+              <strong>{new Intl.NumberFormat("id-ID").format(filteredUsageLogs.length)}x</strong>
+            </div>
+            <div className="usr-usage-stat-chip">
+              <span>Total Token Terpakai</span>
+              <strong>{new Intl.NumberFormat("id-ID").format(filteredTotalTokens)} token</strong>
+            </div>
+            <div className="usr-usage-stat-chip">
+              <span>Total Biaya Pemakaian</span>
+              <strong>{formatIdr(filteredTotalCostIdr)}</strong>
+            </div>
+          </div>
+
+          {filteredUsageLogs.length === 0 ? (
+            <div className="usr-empty-state">
+              <span className="usr-empty-icon" aria-hidden="true">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M3 3v18h18" />
+                  <path d="m19 9-5 5-4-4-3 3" />
+                </svg>
+              </span>
+              <strong>Belum ada riwayat pemakaian API</strong>
+              <p>
+                Setiap panggilan ke endpoint <code>/v1/chat/completions</code> akan tercatat otomatis di sini beserta rincian model dan pemotongan saldo.
+              </p>
+            </div>
+          ) : (
+            <div className="jt-table-scroll">
+              <table className="jt-table">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>API Key</th>
+                    <th>Model &amp; Provider</th>
+                    <th>Token (In / Out / Total)</th>
+                    <th>Biaya</th>
+                    <th>Sisa Saldo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredUsageLogs.map((log) => (
+                    <tr key={log.id}>
+                      <td className="jt-cell-muted">{formatDate(log.createdAt)}</td>
+                      <td>
+                        <span className="usr-key-pill">jt-live-••••{log.keyLast4 || "****"}</span>
+                      </td>
+                      <td>
+                        <div className="jt-cell-stack">
+                          <span className="jt-cell-primary">{log.model}</span>
+                          <span className="jt-cell-muted">{log.provider}</span>
+                        </div>
+                      </td>
+                      <td className="jt-num">
+                        {new Intl.NumberFormat("id-ID").format(log.promptTokens)} /{" "}
+                        {new Intl.NumberFormat("id-ID").format(log.completionTokens)} /{" "}
+                        <strong>{new Intl.NumberFormat("id-ID").format(log.totalTokens)}</strong>
+                      </td>
+                      <td className="jt-num">{formatIdr(log.costIdr)}</td>
+                      <td className="jt-num">{formatIdr(log.remainingBalanceIdr)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1171,6 +1512,120 @@ export function UserDashboardClient() {
               </table>
             </div>
           )}
+        </section>
+
+        {/* Pengaturan Profil & Keamanan Akun */}
+        <section id="portal-account" className="jt-panel-card usr-section-anchor">
+          <div className="jt-panel-card-head">
+            <div>
+              <div className="usr-card-title-row">
+                <h2>Profil &amp; Keamanan Akun</h2>
+                <span className="usr-count-pill">
+                  {data.user.role === "admin" ? "Administrator" : "Akun Pelanggan"}
+                </span>
+              </div>
+              <span className="jt-cell-muted">
+                Perbarui nama tampilan profil Anda atau ganti kata sandi secara berkala untuk menjaga keamanan API Key.
+              </span>
+            </div>
+          </div>
+
+          <div className="usr-account-grid">
+            <form onSubmit={handleUpdateProfile} className="usr-account-subcard">
+              <h3>Informasi Profil</h3>
+              <div className="jt-field">
+                <label htmlFor="acc-email">Alamat Gmail / Email</label>
+                <input
+                  id="acc-email"
+                  type="email"
+                  className="jt-input"
+                  value={data.user.email}
+                  disabled
+                  readOnly
+                />
+              </div>
+              <div className="jt-field">
+                <label htmlFor="acc-fullname">Nama Lengkap</label>
+                <input
+                  id="acc-fullname"
+                  type="text"
+                  className="jt-input"
+                  value={profileFullName}
+                  onChange={(e) => setProfileFullName(e.target.value)}
+                  placeholder="Nama lengkap Anda"
+                  minLength={2}
+                  maxLength={80}
+                  required
+                />
+              </div>
+              <button
+                type="submit"
+                className="jt-btn-primary-solid"
+                disabled={savingProfile}
+              >
+                {savingProfile ? "Menyimpan..." : "Simpan Nama Profil"}
+              </button>
+            </form>
+
+            <form onSubmit={handleChangePassword} className="usr-account-subcard">
+              <div className="jt-label-row" style={{ marginBottom: "8px" }}>
+                <h3 style={{ margin: 0 }}>Ganti Kata Sandi</h3>
+                <Link href="/forgot-password" className="jt-forgot-link">
+                  Lupa kata sandi lama?
+                </Link>
+              </div>
+              <div className="jt-field">
+                <label htmlFor="acc-cur-pwd">Kata Sandi Saat Ini</label>
+                <input
+                  id="acc-cur-pwd"
+                  type="password"
+                  className="jt-input"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  placeholder="Masukkan kata sandi saat ini"
+                  required
+                  autoComplete="current-password"
+                />
+              </div>
+              <div className="jt-form-row-2">
+                <div className="jt-field">
+                  <label htmlFor="acc-new-pwd">Kata Sandi Baru</label>
+                  <input
+                    id="acc-new-pwd"
+                    type="password"
+                    className="jt-input"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Min. 8 karakter"
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                  />
+                </div>
+                <div className="jt-field">
+                  <label htmlFor="acc-conf-pwd">Ulangi Kata Sandi Baru</label>
+                  <input
+                    id="acc-conf-pwd"
+                    type="password"
+                    className="jt-input"
+                    value={confirmNewPassword}
+                    onChange={(e) => setConfirmNewPassword(e.target.value)}
+                    placeholder="Ulangi kata sandi"
+                    minLength={8}
+                    required
+                    autoComplete="new-password"
+                  />
+                </div>
+              </div>
+              <button
+                type="submit"
+                className="jt-btn-secondary-clean"
+                disabled={savingPassword}
+              >
+                {savingPassword ? "Memperbarui..." : "Perbarui Kata Sandi"}
+              </button>
+            </form>
+          </div>
         </section>
       </main>
 
@@ -1624,6 +2079,78 @@ export function UserDashboardClient() {
                 onClick={() => setGuideKey(null)}
               >
                 Tutup Panduan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Konfirmasi Rotasi / Pencabutan API Key Mandiri */}
+      {keyActionConfirm && (
+        <div
+          className="jt-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Konfirmasi Aksi API Key"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !keyActionLoading) {
+              setKeyActionConfirm(null);
+            }
+          }}
+        >
+          <div className="jt-modal-dialog">
+            <div className="jt-modal-head">
+              <h3>
+                {keyActionConfirm.action === "rotate"
+                  ? "Konfirmasi Rotasi API Key"
+                  : "Konfirmasi Cabut API Key Permanen"}
+              </h3>
+              <button
+                type="button"
+                className="jt-modal-close"
+                onClick={() => !keyActionLoading && setKeyActionConfirm(null)}
+                aria-label="Tutup"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="usr-universal-banner">
+              <strong>
+                Target Key: <code>{keyActionConfirm.key.maskedKey}</code> · Saldo{" "}
+                {formatIdr(keyActionConfirm.key.balanceIdr)}
+              </strong>
+              <p>
+                {keyActionConfirm.action === "rotate"
+                  ? "Kunci lama akan langsung dinonaktifkan permanen (revoked) dan saldo akan dipindahkan otomatis 100% ke Universal API Key baru yang langsung ditampilkan satu kali."
+                  : "API Key akan dicabut permanen (revoked) dan semua request dengan kunci ini akan langsung ditolak server. Tindakan ini tidak dapat dibatalkan."}
+              </p>
+            </div>
+
+            <div className="jt-modal-foot">
+              <button
+                type="button"
+                className="jt-btn-secondary-clean"
+                onClick={() => setKeyActionConfirm(null)}
+                disabled={keyActionLoading}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className={
+                  keyActionConfirm.action === "rotate"
+                    ? "jt-btn-primary-solid"
+                    : "jt-btn-danger-ghost"
+                }
+                onClick={() => void handleExecuteKeyAction()}
+                disabled={keyActionLoading}
+              >
+                {keyActionLoading
+                  ? "Memproses..."
+                  : keyActionConfirm.action === "rotate"
+                  ? "Ya, Rotasi & Terbitkan Key Baru"
+                  : "Ya, Cabut Key Permanen"}
               </button>
             </div>
           </div>

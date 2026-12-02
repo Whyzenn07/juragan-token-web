@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
+import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { mutate, query, type AdminAuditLog, type LocalUserAccount, type UserProfile, type UserRole } from "./store";
@@ -599,4 +599,259 @@ export async function findLocalUserByEmail(email: string): Promise<LocalUserAcco
     const all = Object.values(db.users ?? {});
     return all.find((u) => u.email.toLowerCase() === target) ?? null;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Forgot & Reset Password (Stateless Single-Use HMAC-SHA256 Token)
+// ---------------------------------------------------------------------------
+
+const RESET_TOKEN_TTL_MS = 30 * 60 * 1000; // 30 menit
+
+function getPasswordResetSecret(): string {
+  const adminSec = (process.env.ADMIN_SECRET || "").trim();
+  const supaSec = (process.env.SUPABASE_SECRET_KEY || "").trim();
+  const combined = `${adminSec}:${supaSec}`;
+  if (combined !== ":") return combined;
+  return `${getLocalSigningSecret()}:pwd-reset-v1`;
+}
+
+function hashVersionStamp(rawStamp: string): string {
+  return createHash("sha256").update(rawStamp).digest("base64url").slice(0, 22);
+}
+
+export type ResetUserLookup = {
+  id: string;
+  email: string;
+  fullName: string;
+  versionHash: string;
+  userMetadata?: Record<string, unknown>;
+};
+
+export function signPasswordResetToken(input: {
+  userId: string;
+  email: string;
+  versionHash: string;
+  ttlMs?: number;
+}): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      sub: input.userId,
+      email: input.email.trim().toLowerCase(),
+      ver: input.versionHash,
+      exp: Date.now() + (input.ttlMs ?? RESET_TOKEN_TTL_MS),
+    }),
+    "utf8"
+  ).toString("base64url");
+
+  const sig = createHmac("sha256", getPasswordResetSecret())
+    .update(payload)
+    .digest("base64url");
+
+  return `prst1.${payload}.${sig}`;
+}
+
+export function verifyPasswordResetTokenFormat(token: string): {
+  sub: string;
+  email: string;
+  ver: string;
+  exp: number;
+} | null {
+  const clean = (token || "").trim();
+  if (!clean.startsWith("prst1.")) return null;
+  const parts = clean.split(".");
+  if (parts.length !== 3) return null;
+  const [, payload, sig] = parts;
+  if (!payload || !sig) return null;
+
+  const expectedSig = createHmac("sha256", getPasswordResetSecret())
+    .update(payload)
+    .digest("base64url");
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      sub?: string;
+      email?: string;
+      ver?: string;
+      exp?: number;
+    };
+    if (!parsed.sub || !parsed.email || !parsed.ver || !parsed.exp || parsed.exp < Date.now()) {
+      return null;
+    }
+    return {
+      sub: parsed.sub,
+      email: parsed.email.toLowerCase(),
+      ver: parsed.ver,
+      exp: parsed.exp,
+    };
+  } catch {
+    return null;
+  }
+}
+
+type SupaAdminUserPayload = {
+  id?: string;
+  email?: string;
+  updated_at?: string;
+  created_at?: string;
+  user_metadata?: Record<string, unknown>;
+};
+
+function mapSupaAdminUserToResetLookup(u: SupaAdminUserPayload): ResetUserLookup | null {
+  if (!u.id || !u.email) return null;
+  const meta = u.user_metadata ?? {};
+  const nonce = typeof meta.pwd_reset_nonce === "string" ? meta.pwd_reset_nonce : "";
+  const rawStamp = `${u.updated_at || u.created_at || ""}:${nonce}`;
+  return {
+    id: u.id,
+    email: u.email.toLowerCase(),
+    fullName:
+      (typeof meta.full_name === "string" && meta.full_name) ||
+      (typeof meta.name === "string" && meta.name) ||
+      u.email.split("@")[0] ||
+      "Pengguna",
+    versionHash: hashVersionStamp(rawStamp),
+    userMetadata: meta,
+  };
+}
+
+export async function findAuthUserForPasswordReset(email: string): Promise<ResetUserLookup | null> {
+  const target = email.trim().toLowerCase();
+  if (!target) return null;
+
+  const supa = getSupabaseAuthConfig();
+  if (supa.isAdminConfigured) {
+    try {
+      let page = 1;
+      while (page <= 10) {
+        const res = await fetch(`${supa.url}/auth/v1/admin/users?page=${page}&per_page=200`, {
+          headers: {
+            apikey: supa.secretKey,
+            Authorization: `Bearer ${supa.secretKey}`,
+          },
+          cache: "no-store",
+        });
+        if (!res.ok) break;
+        const data = (await res.json().catch(() => ({}))) as {
+          users?: SupaAdminUserPayload[];
+        };
+        const users = Array.isArray(data?.users) ? data.users : [];
+        const match = users.find((u) => (u.email || "").toLowerCase() === target);
+        if (match) {
+          return mapSupaAdminUserToResetLookup(match);
+        }
+        if (users.length < 200) break;
+        page += 1;
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  if (!isLocalDevAuthEnabled()) return null;
+  await ensureLocalDevSeed();
+  const localUser = await findLocalUserByEmail(target);
+  if (!localUser) return null;
+  return {
+    id: localUser.id,
+    email: localUser.email.toLowerCase(),
+    fullName: localUser.fullName,
+    versionHash: hashVersionStamp(`${localUser.updatedAt}:${localUser.passwordHash.slice(0, 24)}`),
+  };
+}
+
+export async function findAuthUserByIdForPasswordReset(
+  userId: string
+): Promise<ResetUserLookup | null> {
+  const cleanId = (userId || "").trim();
+  if (!cleanId) return null;
+
+  const supa = getSupabaseAuthConfig();
+  if (supa.isAdminConfigured) {
+    try {
+      const res = await fetch(`${supa.url}/auth/v1/admin/users/${encodeURIComponent(cleanId)}`, {
+        headers: {
+          apikey: supa.secretKey,
+          Authorization: `Bearer ${supa.secretKey}`,
+        },
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const data = (await res.json().catch(() => ({}))) as
+        | SupaAdminUserPayload
+        | { user?: SupaAdminUserPayload };
+      const u = "user" in data && data.user ? data.user : (data as SupaAdminUserPayload);
+      return mapSupaAdminUserToResetLookup(u);
+    } catch {
+      return null;
+    }
+  }
+
+  if (!isLocalDevAuthEnabled()) return null;
+  await ensureLocalDevSeed();
+  const localUser = await query((db) => db.users?.[cleanId] ?? null);
+  if (!localUser) return null;
+  return {
+    id: localUser.id,
+    email: localUser.email.toLowerCase(),
+    fullName: localUser.fullName,
+    versionHash: hashVersionStamp(`${localUser.updatedAt}:${localUser.passwordHash.slice(0, 24)}`),
+  };
+}
+
+export async function applyPasswordReset(
+  lookup: ResetUserLookup,
+  newPassword: string
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const supa = getSupabaseAuthConfig();
+  if (supa.isAdminConfigured) {
+    try {
+      const res = await fetch(
+        `${supa.url}/auth/v1/admin/users/${encodeURIComponent(lookup.id)}`,
+        {
+          method: "PUT",
+          headers: {
+            apikey: supa.secretKey,
+            Authorization: `Bearer ${supa.secretKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            password: newPassword,
+            email_confirm: true,
+            user_metadata: {
+              ...(lookup.userMetadata ?? {}),
+              pwd_reset_nonce: randomBytes(8).toString("hex"),
+            },
+          }),
+        }
+      );
+      if (!res.ok) {
+        return { ok: false, error: "Gagal memperbarui kata sandi pada akun Anda." };
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Gagal terhubung ke layanan autentikasi." };
+    }
+  }
+
+  if (!isLocalDevAuthEnabled()) {
+    return { ok: false, error: "Layanan reset kata sandi belum dikonfigurasi." };
+  }
+
+  const now = new Date().toISOString();
+  let updated = false;
+  await mutate((db) => {
+    if (db.users?.[lookup.id]) {
+      db.users[lookup.id].passwordHash = hashPassword(newPassword);
+      db.users[lookup.id].updatedAt = now;
+      updated = true;
+    }
+  });
+
+  return updated
+    ? { ok: true }
+    : { ok: false, error: "Akun tidak ditemukan untuk diperbarui." };
 }

@@ -27,15 +27,15 @@ export type PaymentGatewayStatus = {
   provider: PaymentGatewayProvider;
   isLiveConfigured: boolean;
   demoMode: boolean;
+  productionHardened: boolean;
   sandbox: boolean;
   webhookEndpoint: string;
 };
 
-/**
- * Deteksi otomatis konfigurasi Payment Gateway dari Environment Variables.
- * Jika kredensial belum diisi oleh tim developer, sistem otomatis berjalan di mode "manual" (Static QRIS/VA + Simulasi).
- */
-export function getPaymentGatewayStatus(): PaymentGatewayStatus {
+function detectPaymentGatewayConfig(): {
+  provider: PaymentGatewayProvider;
+  isLiveConfigured: boolean;
+} {
   const explicitProvider = (process.env.PAYMENT_GATEWAY_PROVIDER || "").trim().toLowerCase();
   const tripayKey = (process.env.TRIPAY_API_KEY || "").trim();
   const tripayPrivate = (process.env.TRIPAY_PRIVATE_KEY || "").trim();
@@ -57,8 +57,40 @@ export function getPaymentGatewayStatus(): PaymentGatewayStatus {
     isLiveConfigured = Boolean(xenditKey);
   }
 
-  const demoEnv = (process.env.DEMO_MODE ?? process.env.NEXT_PUBLIC_DEMO_MODE ?? "true").toLowerCase();
-  const demoMode = demoEnv === "true" || !isLiveConfigured;
+  return { provider, isLiveConfigured };
+}
+
+/**
+ * Switch terpusat & fail-closed untuk fitur simulasi konfirmasi pembayaran (BUG-007 hardening).
+ * - Jika `PRODUCTION_HARDENED="true"` atau `DEMO_MODE="false"` -> selalu mati (`false`).
+ * - Jika payment gateway live terkonfigurasi -> selalu mati (`false`).
+ * - Di `NODE_ENV="production"`, hanya aktif jika `DEMO_MODE="true"` secara eksplisit (fail-closed).
+ */
+export function isDemoModeEnabled(): boolean {
+  if ((process.env.PRODUCTION_HARDENED || "").trim().toLowerCase() === "true") {
+    return false;
+  }
+  const rawDemo = (process.env.DEMO_MODE || "").trim().toLowerCase();
+  if (rawDemo === "false") {
+    return false;
+  }
+  if (detectPaymentGatewayConfig().isLiveConfigured) {
+    return false;
+  }
+  if (process.env.NODE_ENV === "production") {
+    return rawDemo === "true";
+  }
+  return rawDemo !== "false";
+}
+
+/**
+ * Deteksi otomatis konfigurasi Payment Gateway dari Environment Variables.
+ * Jika kredensial belum diisi oleh tim developer, sistem otomatis berjalan di mode "manual" (Static QRIS/VA + Simulasi).
+ */
+export function getPaymentGatewayStatus(): PaymentGatewayStatus {
+  const { provider, isLiveConfigured } = detectPaymentGatewayConfig();
+  const demoMode = isDemoModeEnabled();
+  const productionHardened = !demoMode;
   const sandbox = (process.env.PAYMENT_GATEWAY_SANDBOX || "false").toLowerCase() === "true";
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://www.juragantoken.co.id").replace(/\/+$/, "");
 
@@ -66,6 +98,7 @@ export function getPaymentGatewayStatus(): PaymentGatewayStatus {
     provider,
     isLiveConfigured,
     demoMode,
+    productionHardened,
     sandbox,
     webhookEndpoint: `${baseUrl}/api/webhooks/payment`,
   };

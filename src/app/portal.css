@@ -2261,6 +2261,131 @@
   color: #475569;
 }
 
+.jt-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.jt-forgot-link {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1d63dc;
+  text-decoration: none;
+}
+
+.jt-forgot-link:hover {
+  text-decoration: underline;
+}
+
+.usr-rotated-banner {
+  margin-bottom: 18px;
+}
+
+.usr-key-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.usr-btn-warn-soft {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #fed7aa;
+  background: #fff7ed;
+  color: #c2410c;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.usr-btn-warn-soft:hover:not(:disabled) {
+  background: #ffedd5;
+  border-color: #fdba74;
+}
+
+.usr-usage-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.usr-usage-toolbar .jt-select {
+  min-width: 220px;
+}
+
+.usr-usage-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.usr-usage-stat-chip {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.usr-usage-stat-chip span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.usr-usage-stat-chip strong {
+  font-size: 16px;
+  font-weight: 800;
+  color: #0a2540;
+}
+
+.usr-account-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.usr-account-subcard {
+  padding: 18px;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  background: #f8fafc;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.usr-account-subcard h3 {
+  margin: 0 0 8px 0;
+  font-size: 15px;
+  font-weight: 750;
+  color: #0a2540;
+}
+
+@media (max-width: 820px) {
+  .usr-usage-stats-row,
+  .usr-account-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .usr-usage-toolbar .jt-select {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
 @media (max-width: 640px) {
   .usr-pay-dest-grid {
     grid-template-columns: 1fr;
