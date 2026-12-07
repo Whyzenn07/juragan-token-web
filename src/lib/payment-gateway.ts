@@ -92,7 +92,11 @@ export function getPaymentGatewayStatus(): PaymentGatewayStatus {
   const demoMode = isDemoModeEnabled();
   const productionHardened = !demoMode;
   const sandbox = (process.env.PAYMENT_GATEWAY_SANDBOX || "false").toLowerCase() === "true";
-  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL || "https://www.juragantoken.co.id").replace(/\/+$/, "");
+  const baseUrl = (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.URL ||
+    "https://juragan-token-web.netlify.app"
+  ).replace(/\/+$/, "");
 
   return {
     provider,

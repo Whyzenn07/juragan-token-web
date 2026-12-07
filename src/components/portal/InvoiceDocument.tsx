@@ -59,7 +59,10 @@ export function InvoiceDocument({
           </div>
           <p className="jt-invoice-issuer-name">PT Rejeki Digital Cemerlang</p>
           <p className="jt-invoice-issuer-sub">
-            Universal AI Gateway Indonesia · www.juragantoken.co.id
+            Universal AI Gateway Indonesia ·{" "}
+            {(process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
+              .replace(/^https?:\/\//, "")
+              .replace(/\/+$/, "")}
           </p>
         </div>
 

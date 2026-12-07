@@ -17,6 +17,14 @@ export default function PrivacyPage() {
       <header className="docs-nav-header">
         <div className="docs-header-inner">
           <Link href="/" className="docs-brand" aria-label="Kembali ke Beranda">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/images/logo-mark.png"
+              alt=""
+              width={28}
+              height={24}
+              style={{ display: "block", flexShrink: 0 }}
+            />
             <strong>
               juragan<span>token</span>
               <span className="dot">.</span>

@@ -1451,19 +1451,41 @@ export async function userUpdateProfile(
     };
 
     const [profileRes, authRes] = await Promise.all([
-      fetch(`${supaAuth.url}/rest/v1/profiles?id=eq.${encodeURIComponent(user.id)}`, {
-        method: "PATCH",
-        headers: adminHeaders,
-        body: JSON.stringify({ full_name: cleanName, updated_at: now }),
+      fetch(`${supaAuth.url}/rest/v1/profiles?on_conflict=id`, {
+        method: "POST",
+        headers: {
+          ...adminHeaders,
+          Prefer: "resolution=merge-duplicates,return=representation",
+        },
+        body: JSON.stringify({
+          id: user.id,
+          email: user.email.toLowerCase(),
+          full_name: cleanName,
+          role: user.role,
+          updated_at: now,
+        }),
       }),
       fetch(`${supaAuth.url}/auth/v1/admin/users/${encodeURIComponent(user.id)}`, {
         method: "PUT",
         headers: adminHeaders,
-        body: JSON.stringify({ user_metadata: { full_name: cleanName } }),
+        body: JSON.stringify({
+          user_metadata: {
+            full_name: cleanName,
+            name: cleanName,
+            ...(user.avatarUrl ? { avatar_url: user.avatarUrl } : {}),
+          },
+        }),
       }),
     ]);
 
     if (!profileRes.ok && !authRes.ok) {
+      return {
+        ok: false,
+        status: 502,
+        error: "Gagal menyimpan pembaruan profil ke database cloud. Coba lagi sebentar.",
+      };
+    }
+    if (!profileRes.ok) {
       return {
         ok: false,
         status: 502,
@@ -1524,7 +1546,12 @@ export async function userChangePassword(
       });
 
       if (!verifyRes.ok) {
-        return { ok: false, status: 401, error: "Kata sandi saat ini tidak sesuai." };
+        return {
+          ok: false,
+          status: 401,
+          error:
+            "Kata sandi saat ini tidak sesuai. Jika Anda login menggunakan Google dan belum pernah membuat kata sandi, gunakan menu 'Atur / Lupa kata sandi'.",
+        };
       }
 
       if (!supaAuth.isAdminConfigured) {

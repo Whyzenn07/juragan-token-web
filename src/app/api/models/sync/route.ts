@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
+import { NextResponse, connection } from "next/server";
 import {
   modelsCatalog,
-  USD_RATE,
   inputIdrPer1M,
   outputIdrPer1M,
   perImageIdr,
@@ -11,6 +10,7 @@ import {
   reachScore,
   ModelItem
 } from "@/data/catalog";
+import { getLiveUsdIdrRate } from "@/lib/exchange-rate";
 
 interface RemotePricingItem {
   id?: string;
@@ -23,33 +23,15 @@ interface RemotePricingItem {
 }
 
 export async function GET() {
+  await connection();
   const syncTimestamp = new Date().toISOString();
   const remoteModels: ModelItem[] = [];
   let source = "gateway_cache";
-  let activeUsdRate = USD_RATE;
-  let rateSource = "local_snapshot";
 
-  // 1. Fetch live real-time USD/IDR exchange rate
-  try {
-    const rateController = new AbortController();
-    const rateTimeoutId = setTimeout(() => rateController.abort(), 2500);
-
-    const rateRes = await fetch("https://open.er-api.com/v6/latest/USD", {
-      signal: rateController.signal,
-      next: { revalidate: 60 }
-    });
-    clearTimeout(rateTimeoutId);
-
-    if (rateRes.ok) {
-      const rateData = await rateRes.json();
-      if (rateData?.rates?.IDR && typeof rateData.rates.IDR === "number" && rateData.rates.IDR > 10000) {
-        activeUsdRate = Math.round(rateData.rates.IDR);
-        rateSource = "live_forex_market";
-      }
-    }
-  } catch {
-    rateSource = "snapshot_fallback";
-  }
+  // 1. Fetch live real-time USD/IDR exchange rate (shared cache 15 menit dengan AI Gateway)
+  const fx = await getLiveUsdIdrRate();
+  const activeUsdRate = fx.rate;
+  const rateSource = fx.source;
 
   // 2. Fetch remote pricing models from live gateway (api.tokotokenai.com)
   try {
@@ -121,7 +103,13 @@ export async function GET() {
     rateSource,
     lastSynced: syncTimestamp,
     usdRate: activeUsdRate,
-    gatewayOrigin: process.env.NEXT_PUBLIC_APP_URL || "https://api.tokotokenai.com",
+    gatewayOrigin: (
+      process.env.NEXT_PUBLIC_APP_URL ||
+      process.env.URL ||
+      "https://juragan-token-web.netlify.app"
+    )
+      .trim()
+      .replace(/\/+$/, ""),
     totalModels: finalModels.length,
     models: finalModels
   });

@@ -8,6 +8,7 @@ import {
   estimateMinimumRequestCost,
   estimateTokensFromText,
   getGeminiDirectCandidates,
+  getLiveUsdIdrRate,
   getUpstreamEngineOrigin,
   getUpstreamEngineStatus,
   MAX_CONCURRENT_STREAMS,
@@ -88,8 +89,9 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     );
   }
 
+  const { rate: activeUsdRate } = await getLiveUsdIdrRate();
   const estimatedInputTokens = Math.max(10, Math.ceil(JSON.stringify(body.contents).length / 4));
-  const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens);
+  const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens, activeUsdRate);
 
   if (auth.keyRecord.balanceIdr < minRequiredIdr) {
     return geminiError(
@@ -287,7 +289,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
               const { done, value } = await reader.read();
               if (done) {
                 const outTokens = Math.max(10, estimateTokensFromText(accumulatedText));
-                const costIdr = calculateUsageCost(requestedModel, estimatedInputTokens, outTokens);
+                const costIdr = calculateUsageCost(requestedModel, estimatedInputTokens, outTokens, activeUsdRate);
                 const remainingBal = await deductKeyBalance(auth.keyHash!, costIdr);
                 await recordUsageLog({
                   keyHash: auth.keyHash!,
@@ -325,6 +327,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
           "Cache-Control": "no-cache",
           "x-juragan-model": requestedModel,
           "x-juragan-upstream-model": usedUpstreamModel,
+          "x-juragan-usd-rate": String(activeUsdRate),
         },
       });
     }
@@ -339,7 +342,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     const completionTokens =
       data.usageMetadata?.candidatesTokenCount || Math.max(10, estimateTokensFromText(replyText));
     const totalTokens = promptTokens + completionTokens;
-    const costIdr = calculateUsageCost(requestedModel, promptTokens, completionTokens);
+    const costIdr = calculateUsageCost(requestedModel, promptTokens, completionTokens, activeUsdRate);
     const remainingBal = await deductKeyBalance(auth.keyHash, costIdr);
 
     await recordUsageLog({
@@ -361,6 +364,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
         ...CORS_HEADERS,
         "x-juragan-model": requestedModel,
         "x-juragan-upstream-model": usedUpstreamModel,
+        "x-juragan-usd-rate": String(activeUsdRate),
         "x-juragan-cost-idr": String(costIdr),
         "x-juragan-balance-remaining-idr": String(remainingBal),
       },

@@ -5,6 +5,8 @@ import {
   getUpstreamEngineStatus,
   calculateUsageCost,
   estimateMinimumRequestCost,
+  getLiveUsdIdrRate,
+  getPublicPortalUrl,
   sanitizeUpstreamErrorMessage,
   deductKeyBalance,
   recordUsageLog,
@@ -232,14 +234,15 @@ export async function POST(req: NextRequest) {
   }
 
   const requestedModel = typeof body.model === "string" && body.model.trim() ? body.model.trim().slice(0, 100) : "gemini-3.5-flash";
+  const { rate: activeUsdRate } = await getLiveUsdIdrRate();
   const estimatedInputTokens = estimatePromptTokens(body.messages);
-  const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens);
+  const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens, activeUsdRate);
 
   if (auth.keyRecord.balanceIdr < minRequiredIdr) {
     return NextResponse.json(
       {
         error: {
-          message: `Saldo kredit Anda (Rp ${auth.keyRecord.balanceIdr}) tidak mencukupi estimasi biaya minimum request ini (Rp ${minRequiredIdr}). Silakan lakukan top-up di https://juragantoken.com`,
+          message: `Saldo kredit Anda (Rp ${auth.keyRecord.balanceIdr}) tidak mencukupi estimasi biaya minimum request ini (Rp ${minRequiredIdr}). Silakan lakukan top-up di ${getPublicPortalUrl()}`,
           type: "insufficient_quota",
           code: "insufficient_quota",
         },
@@ -524,7 +527,7 @@ export async function POST(req: NextRequest) {
           const promptTokens = usagePromptTokens || estimatedInputTokens;
           const completionTokens = usageCompletionTokens || Math.max(10, estimateTokensFromText(accumulatedText));
           const totalTokens = promptTokens + completionTokens;
-          const costIdr = calculateUsageCost(targetModel, promptTokens, completionTokens);
+          const costIdr = calculateUsageCost(targetModel, promptTokens, completionTokens, activeUsdRate);
           const remainingBal = await deductKeyBalance(auth.keyHash!, costIdr);
           await recordUsageLog({
             keyHash: auth.keyHash!,
@@ -548,6 +551,7 @@ export async function POST(req: NextRequest) {
           "Cache-Control": "no-cache",
           Connection: "keep-alive",
           "x-juragan-model": targetModel,
+          "x-juragan-usd-rate": String(activeUsdRate),
         },
       });
     }
@@ -561,7 +565,7 @@ export async function POST(req: NextRequest) {
       data.usage?.completion_tokens ||
       Math.max(10, estimateTokensFromText(data.choices?.[0]?.message?.content || ""));
     const totalTokens = data.usage?.total_tokens || promptTokens + completionTokens;
-    const costIdr = calculateUsageCost(targetModel, promptTokens, completionTokens);
+    const costIdr = calculateUsageCost(targetModel, promptTokens, completionTokens, activeUsdRate);
 
     const remainingBal = await deductKeyBalance(auth.keyHash, costIdr);
 
@@ -583,6 +587,7 @@ export async function POST(req: NextRequest) {
       headers: {
         ...CORS_HEADERS,
         "x-juragan-model": targetModel,
+        "x-juragan-usd-rate": String(activeUsdRate),
         "x-juragan-cost-idr": String(costIdr),
         "x-juragan-balance-remaining-idr": String(remainingBal),
       },

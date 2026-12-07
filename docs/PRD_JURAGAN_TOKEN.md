@@ -1,7 +1,7 @@
 # Product Requirement Document (PRD): Juragantoken
 
-**Versi Dokumen:** 4.6.0  
-**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Enterprise B2B & Production Hardened  
+**Versi Dokumen:** 4.6.2  
+**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Enterprise B2B, Live Forex Sync & Production Hardened  
 **Tanggal Pembaruan:** 7 Desember 2026  
 **Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud, Netlify Hosting)  
 **Entitas Resmi:** PT Rejeki Digital Cemerlang  
@@ -172,11 +172,11 @@ sequenceDiagram
     Orders->>Orders: Terbitkan Kunci CSPRNG / Tambah Saldo Top-Up
     Orders->>Receipt: sendReceiptEmail({ customerName, customerEmail, packageName, priceIdr, paymentMethod, apiKey, invoiceId, isTopUp })
     
-    Receipt->>Receipt: Muat GMAIL_USER, GMAIL_APP_PASSWORD & GMAIL_FROM_NAME ("Juragan Token Indonesia")
+    Receipt->>Receipt: Muat GMAIL_USER, GMAIL_APP_PASSWORD & GMAIL_FROM_NAME ("Juragantoken — PT Rejeki Digital Cemerlang")
     alt Kredensial Lengkap & Valid
         Receipt->>SMTP: Connect via TLS Gmail Service
         Receipt->>SMTP: Kirim HTML Receipt v4 (Badge Centang Retina + Kartu Panduan /docs + API Key)
-        SMTP-->>Inbox: Email Masuk dari "Juragan Token Indonesia"
+        SMTP-->>Inbox: Email Masuk dari "Juragantoken — PT Rejeki Digital Cemerlang"
         Receipt-->>Orders: Return { status: 'sent', messageId }
     else Kredensial Kosong / Mode Pengujian Lokal
         Receipt-->>Orders: Return { status: 'simulated' }
@@ -244,7 +244,7 @@ sequenceDiagram
 | **Sistem Checkout Multi-Channel & Accordion** | `PaymentModal.tsx` | Modal checkout 3 langkah dengan navigasi accordion interaktif bersusun halus (QRIS, VA & e-Wallet, Transfer Bank), validasi anti-typo domain email (`@gmai.com`, dll.), dan integrasi WhatsApp. |
 | **Invoice Standar Traveloka / Tiket.com** | `PaymentModal.tsx` (Step 2) | Layar invoice pembayaran resmi OTA benchmark: countdown timer 15 menit dengan recovery batas waktu habis, tombol 1-klik salin nomor invoice, salin nomor rekening/VA, salin nominal persis, serta petunjuk pembayaran multi-tab. |
 | **Floating WhatsApp & Notifikasi CS** | `FloatingWhatsApp.tsx`<br>`PaymentModal.tsx` | Tombol mengambang (*floating widget*) konsultasi WhatsApp di pojok kanan bawah layar (responsif desktop & mobile), konfirmasi bayar WhatsApp di Step 2, dan cadangkan kredensial di Step 3 (`081226983990`). |
-| **Layanan Email Kuitansi Otomatis** | `src/lib/receipt-email.ts`<br>`/api/test-email` | Pengiriman bukti bayar resmi dan kredensial API Key otomatis dari server (`confirmOrder`) via Gmail SMTP dengan nama pengirim **Juragan Token Indonesia**, badge centang Retina identik website (`PaymentSuccessMark`), dan tombol panduan `/docs`. |
+| **Layanan Email Kuitansi Otomatis** | `src/lib/receipt-email.ts`<br>`/api/test-email` | Pengiriman bukti bayar resmi dan kredensial API Key otomatis dari server (`confirmOrder`) via Gmail SMTP dengan nama pengirim **Juragantoken — PT Rejeki Digital Cemerlang**, badge centang Retina identik website (`PaymentSuccessMark`), dan tombol panduan `/docs`. |
 | **SEO & OpenGraph Metadata** | `src/app/layout.tsx` | Metadata komersial profesional: Title, Description berdaya konversi tinggi, OpenGraph WhatsApp preview, Twitter card, Canonical URL, dan bebas dari kata "simulasi". |
 
 ---
@@ -293,7 +293,7 @@ sequenceDiagram
 - [x] **[✓] In-Modal Package Switcher:** Pengguna dapat berpindah paket ritel langsung di dalam modal.
 - [x] **[✓] Integrasi Direct Top-Up & Riwayat Pemakaian di Cek Saldo:** Menampilkan daftar pemakaian terakhir dari `usage_logs` serta tombol *"Top-Up Saldo Kunci Ini Sekarang ↗"*.
 - [x] **[✓] Universal Webhook Handler (`/api/webhooks/payment`):** Verifikasi signature Tripay, Midtrans, dan Xendit.
-- [x] **[✓] Email Kuitansi Otomatis Gmail SMTP (`receipt-email.ts`):** Terkirim otomatis atas nama **Juragan Token Indonesia** lengkap dengan badge centang Retina identik website dan panduan `/docs`.
+- [x] **[✓] Email Kuitansi Otomatis Gmail SMTP (`receipt-email.ts`):** Terkirim otomatis atas nama **Juragantoken — PT Rejeki Digital Cemerlang** lengkap dengan badge centang Retina identik website dan panduan `/docs`.
 - [x] **[✓] Floating WhatsApp Consultation Widget (`FloatingWhatsApp.tsx`):** Tombol bantuan mengambang responsif di pojok kanan bawah layar.
 - [x] **[✓] Panduan Setup Interaktif 4-in-1 & Halaman `/docs`, `/status`, `/privacy`, `/terms`:** Lengkap dan aktif.
 - [x] **[✓] Metadata SEO & OpenGraph:** Tampilan share WhatsApp profesional dan bebas kata "simulasi".
@@ -306,20 +306,20 @@ sequenceDiagram
 
 ---
 
-## 5. Spesifikasi Teknis Metering Saldo & Tarif IDR
+## 5. Spesifikasi Teknis Metering Saldo & Kurs USD/IDR Real-Time
 
-Setiap request yang melalui gateway `/v1/chat/completions` dihitung biayanya menggunakan rumus berbasis jumlah total token:
+Setiap request inferensi yang melalui ketiga protokol gateway (`/v1/chat/completions`, `/v1/messages`, dan `/v1beta/models/*`) dihitung biayanya secara presisi berdasarkan rasio harga masing-masing model katalog (`ratio` & `completionRatio`) dikalikan dengan **kurs USD/IDR real-time (`activeUsdRate`)** dari `getLiveUsdIdrRate()` ([`src/lib/exchange-rate.ts`](../src/lib/exchange-rate.ts)):
 
-$$\text{Biaya (IDR)} = \left\lceil \frac{\text{Prompt Tokens} + \text{Completion Tokens}}{1.000} \times \text{Tarif Model} \right\rceil$$
+$$\text{Biaya (IDR)} = \max\left(\text{MinCost},\; \left\lceil \frac{\text{Prompt Tokens} \times \text{InputUSD}_{1\text{M}} + \text{Completion Tokens} \times \text{OutputUSD}_{1\text{M}}}{1.000.000} \times \text{Kurs Live USD/IDR} \right\rceil\right)$$
 
-### 5.1 Tabel Acuan Tarif Model di Gateway
+- **Sumber Kurs Live & Cache 15 Menit (`src/lib/exchange-rate.ts`):** Mengambil kurs pasar spot terbaru dari `open.er-api.com` (primer) dengan *failover* otomatis ke `api.frankfurter.app` (cadangan ECB) dan fallback snapshot `USD_RATE` (`Rp 18.075`), di-cache selama 15 menit dengan *in-flight deduplication* serta opsional margin proteksi valas `FX_SPREAD_PERCENT`. Kurs aktif disematkan pada header respons `x-juragan-usd-rate`.
+- **Fallback Model Non-Katalog:** Apabila ID model kustom belum terdaftar di katalog lokal, gateway menggunakan tarif pengaman proporsional yang juga diskalakan terhadap `activeUsdRate / USD_RATE`:
 
-| Kategori Model | Model yang Didukung | Tarif per 1.000 Tokens | Minimal Potong per Request | Jalur Pemrosesan |
+| Kategori Model Fallback | Contoh Model | Tarif Dasar Acuan (pada Kurs Dasar) | Minimal Potong per Request | Jalur Pemrosesan |
 | :--- | :--- | :---: | :---: | :--- |
-| **Gemini Flash (Super Hemat)** | `gemini-3.8-flash`, `gemini-2.0-flash` | **Rp 20** | Rp 5 | Direct Google AI Studio |
-| **Gemini Pro (Analisis & Riset)** | `gemini-1.5-pro`, `gemini-pro-latest` | **Rp 60** | Rp 10 | Direct Google AI Studio |
-| **Frontier Coding (Cerdas)** | `claude-sonnet-5-5`, `claude-3-5-sonnet` | **Rp 200** | Rp 25 | Pass-Through Central Engine |
-| **Frontier Reasoning (Ultimate)** | `claude-opus-5-5`, `gpt-4o`, `deepseek-chat` | **Rp 200** | Rp 25 | Pass-Through Central Engine |
+| **Gemini Flash (Super Hemat)** | `gemini-3.8-flash`, `gemini-2.0-flash` | Proporsional `ratio` × Kurs Live | Rp 5 (diskalakan kurs) | Direct Google AI Studio / Central Engine |
+| **Gemini Pro (Analisis & Riset)** | `gemini-1.5-pro`, `gemini-4-argon` | Proporsional `ratio` × Kurs Live | Rp 10 (diskalakan kurs) | Direct Google AI Studio / Central Engine |
+| **Frontier Coding & Reasoning** | `claude-sonnet-5-5`, `claude-opus-5-5`, `gpt-6.2-astra`, `deepseek-v4.1-flash` | Proporsional `ratio` × Kurs Live | Rp 15 – Rp 25 (diskalakan kurs) | Pass-Through Central Engine |
 
 *Catatan untuk Streaming (SSE):* Saat client menggunakan opsi `stream: true`, sistem memotong estimasi saldo provisional di awal stream, mencatat log audit pemakaian, dan jika upstream gagal merespons, saldo provisional di-rollback seketika.
 
@@ -385,6 +385,13 @@ print(response.choices[0].message.content)
 | `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Opsional | `email@gmail.com` / 16 digit sandi | Kredensial SMTP Gmail untuk pengiriman email bukti transaksi, reset sandi, dan OTP 6 digit. |
 | `GMAIL_FROM_NAME` | Opsional | `Juragantoken — PT Rejeki Digital Cemerlang` | Nama pengirim resmi yang tampil di inbox pembeli. |
 | `REQUIRE_SIGNUP_OTP` | Opsional | `"true"` / `"false"` | Override verifikasi OTP 6 digit pendaftaran `/signup` (default aktif otomatis saat SMTP/hardening aktif). |
+| `FX_SPREAD_PERCENT` | Opsional | `"0"` – `"50"` (default `"0"`) | Persentase margin proteksi selisih kurs di atas kurs spot USD/IDR live pada `src/lib/exchange-rate.ts`. |
+| `PAYMENT_ACCOUNT_MODE` | Opsional | `"temporary"` / `"official"` | Mode rekening tujuan pembayaran manual di `/dashboard` (`temporary` = DANA + QRIS uji coba; `official` = rekening PT resmi tanpa ubah kode). |
+| `PAYMENT_BENEFICIARY_NAME` | Opsional | `WAHYU ARGO` / `PT REJEKI DIGITAL CEMERLANG` | Nama penerima resmi pada kartu tujuan pembayaran QRIS, E-Wallet, dan Transfer Bank. |
+| `PAYMENT_QRIS_IMAGE_URL` / `PAYMENT_QRIS_NMID` | Opsional | `/images/qris-dana-testing.jpg` | Path/URL gambar QRIS aktif (mendukung perbesar & unduh) serta nomor NMID opsional. |
+| `PAYMENT_DANA_NUMBER` | Opsional | `081226983990` | Nomor akun DANA sekaligus pembentuk otomatis kode Virtual Account Top-Up BCA (`3901`), Mandiri (`89508`), BRI (`88810`), dan BNI (`8881`). |
+| `PAYMENT_GOPAY_NUMBER` / `PAYMENT_SHOPEEPAY_NUMBER` / `PAYMENT_OVO_NUMBER` | Opsional | Nomor E-Wallet | Mengaktifkan kanal E-Wallet tambahan secara otomatis bila diisi. |
+| `PAYMENT_BANK_NAME` / `PAYMENT_BANK_CODE` / `PAYMENT_BANK_ACCOUNT` | Opsional | Mis. `BCA` / `014` / No. Rek | Mengaktifkan kanal Transfer Bank langsung rekening korporat PT Rejeki Digital Cemerlang. |
 | `TRIPAY_PRIVATE_KEY` / `MIDTRANS_SERVER_KEY` / `XENDIT_CALLBACK_TOKEN` | Opsional | String Kunci Rahasia | Kunci verifikasi callback webhook untuk provider Payment Gateway live. |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | Wajib | `6281226983990` | Nomor WhatsApp resmi Customer Care & Konfirmasi Pesanan. |
 | `PRODUCTION_HARDENED` | Wajib (Prod) | `"true"` / `"false"` | Mengunci mode produksi *fail-closed* (menonaktifkan simulasi demo & seeded fallback). |
@@ -422,8 +429,8 @@ Juragan Token didesain dengan prinsip keamanan data (*privacy-by-design*):
 2. **Uji Coba Portal Cek Saldo & Top-Up Terusan:**
    - Masukkan kunci ke modal *Cek Saldo Key* di beranda.
    - Tekan tombol *Top-Up Saldo Kunci Ini Sekarang ↗* dan pastikan kasir terbuka dalam mode top-up dengan kunci terisi.
-3. **Uji Coba Alur SingaPay Modal & In-Modal Switcher:**
-   - Buka modal pembayaran, uji tombol ganti paket dan beralih antara QRIS dan Transfer Bank.
+3. **Uji Coba Alur Pesanan Portal `/dashboard` & `PaymentModal`:**
+   - Buka form pesanan di `/dashboard`, uji pilihan QRIS Instan & DANA/VA (`081226983990`), kode unik 3 digit, serta upload bukti transfer.
 4. **Transisi Produksi Terakhir:**
    - Masukkan Sandi Aplikasi Gmail ke `GMAIL_APP_PASSWORD`.
    - Unggah gambar QRIS merchant resmi.
@@ -681,17 +688,22 @@ Untuk menggantikan teks memuat statis dan memberikan umpan balik visual kelas fi
      - **Portal Pelanggan (`/dashboard` & `PaymentModal`):** `Kirim Pesanan ke Admin`, `Kirim Bukti ke Admin`, `Konfirmasi Rotate / Revoke Key`, `Simpan Profil`, `Ubah Kata Sandi`, `Sudah Disimpan`, `Keluar`, dan tombol bayar/verifikasi `PaymentModal`.
      - **Admin Console (`/admin`):** `Setujui` (Ringkasan, Tabel Pesanan, Slide-Over Drawer), `Simpan Bukti & Catatan`, `Buat Pesanan Manual`, `Terbitkan Key`, `Simpan Saldo`, `Simpan IP Whitelist`, `Jadikan Admin / User`, `Keluar`.
 4. **Kepatuhan Aksesibilitas:** Seluruh *skeleton* membawa `role="status"` + `aria-live="polite"`, dan seluruh animasi *shimmer* maupun *slide* otomatis nonaktif di `@media (prefers-reduced-motion: reduce)`.
-5. **Hasil Verifikasi Lokal Final `v4.6.0` (7 Desember 2026):**
-   - `tsc --noEmit` (`0` error), `eslint` seluruh file modifikasi/baru (`0` error/warning), dan `npm run build` (`43/43` rute App Router) lulus penuh.
-   - `scripts/security-audit.cjs` (`0` secret bocor pada HTML awal & `24` client JS chunks) dan `scripts/test-errors.cjs` (**`13/13` PASS**) terverifikasi terhadap server lokal tersambung Supabase.
+5. **Hasil Verifikasi Lokal Final `v4.6.0` – `v4.6.2` (7 Desember 2026):**
+   - `tsc --noEmit` (`0` error), `eslint` seluruh file modifikasi/baru (`0` error/warning), dan `npm run build` (`44/44` rute App Router) lulus penuh.
+   - `scripts/security-audit.cjs` (`0` secret bocor pada HTML awal & client JS chunks) dan `scripts/test-errors.cjs` (**`13/13` PASS**) terverifikasi terhadap server lokal tersambung Supabase.
    - Inspeksi visual Chrome Desktop (`1440×900`) & Mobile (`390×844`) pada `/`, `/login`, `/signup`, `/docs`, `/status` lulus (**`10/10` PASS**, `0` console error, `0` horizontal overflow), teks catatan hijau OTP di tombol Google telah dibersihkan, dan Direct Google OAuth (`id_token + form_post`) menampilkan **`Lanjutkan ke Juragan Token`** tanpa link `*.supabase.co`.
 6. **Kanal Pembayaran Terpusat DANA + QRIS & Kode Unik 3 Digit (`src/lib/payment-channels.ts`, `/api/payment/channels`):**
    - Menghapus rekening placeholder hardcoded dari UI `/dashboard`; seluruh kanal pembayaran aktif dibaca dari Environment Variables (`PAYMENT_ACCOUNT_MODE`, `PAYMENT_BENEFICIARY_NAME`, `PAYMENT_QRIS_IMAGE_URL`, `PAYMENT_DANA_NUMBER`, serta opsi `PAYMENT_GOPAY_NUMBER`/`SHOPEEPAY`/`OVO`/`BANK_*`) sehingga migrasi dari akun uji coba (`DANA + QRIS 081226983990 a.n WAHYU ARGO`, lengkap dengan generator VA BCA/Mandiri/BRI/BNI + modal zoom/unduh gambar QRIS asli) ke rekening resmi **PT Rejeki Digital Cemerlang** cukup mengubah env var tanpa ubah kode.
-   - Pesanan manual yang diajukan tanpa lampiran bukti awal otomatis memperoleh kode unik 3 digit (`101–999`) yang ikut dikreditkan ke saldo API Key saat disetujui Admin (`InvoiceDocument` menampilkan *"Kode Unik Verifikasi (Masuk ke Saldo)"*).
+   - Pesanan manual yang diajukan tanpa lampiran bukti awal otomatis memperoleh kode unik 3 digit (`101–999`).
+7. **Hardening Privasi Supplier, Kurs Live USD/IDR, Redesign Menu Profil Navbar & Favicon Resmi (`v4.6.1` – `v4.6.2`):**
+   - **Sanitasi Status & CSP Publik (`v4.6.1`–`v4.6.2`):** Menghapus seluruh eksposur host supplier dari `GET /api/supabase/status` publik, header HTTP `Content-Security-Policy` (`next.config.ts`), fallback `/api/models/sync`, serta komponen UI klien.
+   - **Sinkronisasi Kurs USD/IDR Real-Time (`src/lib/exchange-rate.ts`):** Menyamakan kurs katalog (`/api/models/sync` dengan `await connection()`) dan pemotongan saldo di ketiga protokol gateway (`/v1/chat/completions`, `/v1/messages`, `/v1beta/models/*`) menggunakan kurs spot live 15 menit + header `x-juragan-usd-rate`.
+   - **Profile Pill Navbar & UPSERT Profil (`UserDashboardClient.tsx`, `admin-service.ts`):** Memindahkan pengaturan profil ke pill kanan atas navbar (`[Avatar + Nama ▾]`), menghapus tombol Keluar ganda, menghadirkan kartu dropdown 2-kolom & modal `Pengaturan Akun`, serta memperbaiki penyimpanan nama profil via UPSERT `POST /rest/v1/profiles?on_conflict=id`.
+   - **Favicon & Logo Resmi `JT+`:** Menghapus `icon.svg` template lama dan menghasilkan favicon transparan multi-ukuran (`favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `icon-192.png`, `apple-touch-icon.png`) serta penyeragaman `BrandMark` & header halaman sekunder.
 
 ---
 
-## 19. Struktur Folder Proyek (`v4.6.0`)
+## 19. Struktur Folder Proyek (`v4.6.2`)
 
 ```text
 juragan-token-web/
@@ -712,11 +724,13 @@ juragan-token-web/
 │   └── audits/                                   # Catatan audit keamanan & kualitas terdahulu
 │
 ├── public/
+│   ├── favicon.ico, favicon-16x16.png, favicon-32x32.png # Favicon resmi Juragan Token (JT+)
+│   ├── icon-192.png, apple-touch-icon.png        # Ikon aplikasi & Apple Touch resmi
 │   ├── assets/
 │   │   ├── AI-Logo/                              # Ikon resmi 10+ provider LLM
 │   │   ├── email/                                # Aset visual template email transaksional
 │   │   └── payment-logos/                        # Logo bank, e-wallet & QRIS
-│   └── images/                                   # Logo utama, badge mark & gambar pratinjau QRIS/bukti
+│   └── images/                                   # Logo utama, badge mark & gambar QRIS DANA/bukti
 │
 ├── scripts/
 │   ├── security-audit.cjs                        # Audit kebocoran secret di HTML & client JS chunks
@@ -729,6 +743,7 @@ juragan-token-web/
 │   ├── types/                                    # Definisi tipe TypeScript katalog & model
 │   ├── lib/                                      # Logika inti server: auth, gateway, orders, keys, email SMTP, Supabase RPC
 │   │   ├── auth.ts                               # Supabase JWT/JWKS, local-dev fallback, OTP HMAC, Direct OAuth
+│   │   ├── exchange-rate.ts                      # Fetcher kurs live USD/IDR real-time (cache 15 menit & spread)
 │   │   ├── gateway.ts                            # Routing OpenAI/Anthropic/Gemini, alias model, fallback & sanitizer
 │   │   ├── keys.ts                               # Hashing SHA-256, rate-limiter, concurrency lock & IP whitelist
 │   │   ├── orders.ts                             # Siklus order, idempotency & pembuatan API Key atomik

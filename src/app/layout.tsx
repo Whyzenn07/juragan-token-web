@@ -36,9 +36,9 @@ export const metadata: Metadata = {
     "Cursor AI API gateway",
     "Claude Code CLI gateway",
   ],
-  authors: [{ name: "Juragantoken Indonesia", url: appUrl }],
-  creator: "Juragantoken Indonesia",
-  publisher: "Juragantoken Indonesia",
+  authors: [{ name: "Juragantoken — PT Rejeki Digital Cemerlang", url: appUrl }],
+  creator: "Juragantoken — PT Rejeki Digital Cemerlang",
+  publisher: "PT Rejeki Digital Cemerlang",
   robots: {
     index: true,
     follow: true,
@@ -55,7 +55,7 @@ export const metadata: Metadata = {
     description:
       "Satu API Gateway terpadu untuk mengakses Claude, GPT, Gemini, DeepSeek, dan Qwen bagi developer dan tim di Indonesia.",
     url: appUrl,
-    siteName: "Juragantoken Indonesia",
+    siteName: "Juragantoken — PT Rejeki Digital Cemerlang",
     locale: "id_ID",
     type: "website",
     images: [
@@ -75,8 +75,15 @@ export const metadata: Metadata = {
     images: ["/images/logo-juragantoken.jpg"],
   },
   icons: {
-    icon: "/icon.svg",
-    apple: "/icon.svg",
+    icon: [
+      { url: "/favicon-32x32.png?v=jt2", sizes: "32x32", type: "image/png" },
+      { url: "/favicon-16x16.png?v=jt2", sizes: "16x16", type: "image/png" },
+      { url: "/icon-192.png?v=jt2", sizes: "192x192", type: "image/png" },
+    ],
+    shortcut: ["/favicon.ico?v=jt2"],
+    apple: [
+      { url: "/apple-touch-icon.png?v=jt2", sizes: "180x180", type: "image/png" },
+    ],
   },
 };
 

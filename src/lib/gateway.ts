@@ -1,7 +1,10 @@
 import { rateLimited, sha256 } from "./keys";
 import { query, mutate, type KeyRecord } from "./store";
 import { syncKeyToSupabase, syncUsageLogToSupabase, getSupabaseConfig, fetchKeyFromSupabase } from "./supabase-sync";
-import { modelsCatalog, inputIdrPer1M, outputIdrPer1M, isPerImage, tierOf } from "@/data/catalog";
+import { modelsCatalog, inputIdrPer1M, outputIdrPer1M, isPerImage, tierOf, USD_RATE } from "@/data/catalog";
+import { getCachedUsdIdrRateSync, getLiveUsdIdrRate } from "./exchange-rate";
+
+export { getLiveUsdIdrRate };
 
 export const MAX_CONCURRENT_STREAMS = 5;
 const activeStreams = new Map<string, number>();
@@ -157,7 +160,7 @@ export async function authenticateGatewayKey(
     return {
       ok: false,
       status: 401,
-      error: "API Key tidak terdaftar atau tidak aktif. Periksa kembali kunci Anda di https://juragantoken.com",
+      error: `API Key tidak terdaftar atau tidak aktif. Periksa kembali kunci Anda di ${getPublicPortalUrl()}`,
     };
   }
 
@@ -181,7 +184,7 @@ export async function authenticateGatewayKey(
     return {
       ok: false,
       status: 402,
-      error: "Saldo kredit Juragan Token Anda telah habis (Rp 0). Silakan lakukan top-up paket di https://juragantoken.com",
+      error: `Saldo kredit Juragan Token Anda telah habis (Rp 0). Silakan lakukan top-up paket di ${getPublicPortalUrl()}`,
     };
   }
 
@@ -190,6 +193,17 @@ export async function authenticateGatewayKey(
     keyRecord: record,
     keyHash: hash,
   };
+}
+
+export function getPublicPortalUrl(): string {
+  const origin = (
+    process.env.NEXT_PUBLIC_APP_URL ||
+    process.env.URL ||
+    "https://juragan-token-web.netlify.app"
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  return `${origin}/dashboard`;
 }
 
 export type UpstreamEngineStatus = {
@@ -369,48 +383,62 @@ export function resolveUpstreamModel(inputModel: string): {
 }
 
 /**
- * Perhitungan tarif Rupiah per token berdasarkan katalog model riil (fallback ke 3 tier aman).
+ * Perhitungan tarif Rupiah per token berdasarkan katalog model riil + kurs USD/IDR live
+ * (fallback ke 3 tier aman jika model belum terdaftar di katalog).
  */
-export function calculateUsageCost(model: string, promptTokens: number, completionTokens: number): number {
+export function calculateUsageCost(
+  model: string,
+  promptTokens: number,
+  completionTokens: number,
+  usdRate?: number
+): number {
+  const effectiveRate =
+    typeof usdRate === "number" && usdRate > 10_000 ? usdRate : getCachedUsdIdrRateSync();
   const m = (model || "").toLowerCase().trim();
   const catalogMatch = modelsCatalog.find(
     (item) => item.id.toLowerCase() === m || item.name.toLowerCase() === m
   );
 
   if (catalogMatch && !isPerImage(catalogMatch)) {
-    const inCost = (promptTokens / 1_000_000) * inputIdrPer1M(catalogMatch);
-    const outCost = (completionTokens / 1_000_000) * outputIdrPer1M(catalogMatch);
+    const inCost = (promptTokens / 1_000_000) * inputIdrPer1M(catalogMatch, effectiveRate);
+    const outCost = (completionTokens / 1_000_000) * outputIdrPer1M(catalogMatch, effectiveRate);
     const total = Math.ceil(inCost + outCost);
     const tier = tierOf(catalogMatch);
     const floor = tier === "Hemat" ? 5 : tier === "Seimbang" ? 15 : 25;
     return Math.max(floor, total);
   }
 
-  // Gemini Flash: sangat hemat (Rp 20 per 1.000 tokens)
+  const fxMultiplier = effectiveRate / USD_RATE;
+
+  // Gemini Flash: sangat hemat (Rp 20 per 1.000 tokens pada snapshot kurs dasar)
   if (m.includes("flash")) {
     const totalTokens = promptTokens + completionTokens;
-    const cost = Math.ceil((totalTokens / 1000) * 20);
+    const cost = Math.ceil((totalTokens / 1000) * 20 * fxMultiplier);
     return Math.max(5, cost);
   }
 
-  // Gemini Pro: (Rp 60 per 1.000 tokens)
+  // Gemini Pro: (Rp 60 per 1.000 tokens pada snapshot kurs dasar)
   if (m.includes("pro")) {
     const totalTokens = promptTokens + completionTokens;
-    const cost = Math.ceil((totalTokens / 1000) * 60);
+    const cost = Math.ceil((totalTokens / 1000) * 60 * fxMultiplier);
     return Math.max(15, cost);
   }
 
-  // Model frontier lainnya (Claude / GPT / DeepSeek): (Rp 200 per 1.000 tokens)
+  // Model frontier lainnya (Claude / GPT / DeepSeek): (Rp 200 per 1.000 tokens pada snapshot kurs dasar)
   const totalTokens = promptTokens + completionTokens;
-  const cost = Math.ceil((totalTokens / 1000) * 200);
+  const cost = Math.ceil((totalTokens / 1000) * 200 * fxMultiplier);
   return Math.max(25, cost);
 }
 
 /**
  * Estimasi biaya minimum sebelum memanggil upstream untuk mencegah overdraft (saldo Rp 1 menguras Master Key).
  */
-export function estimateMinimumRequestCost(model: string, promptTokens: number): number {
-  return calculateUsageCost(model, promptTokens, 64);
+export function estimateMinimumRequestCost(
+  model: string,
+  promptTokens: number,
+  usdRate?: number
+): number {
+  return calculateUsageCost(model, promptTokens, 64, usdRate);
 }
 
 /**

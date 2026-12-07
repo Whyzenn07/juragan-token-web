@@ -384,7 +384,7 @@ export function UserDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
-  const [activeNav, setActiveNav] = useState<"overview" | "keys" | "usage" | "orders" | "account">("overview");
+  const [activeNav, setActiveNav] = useState<"overview" | "keys" | "usage" | "orders">("overview");
   const [scrolled, setScrolled] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const toastTimerRef = useRef<number | null>(null);
@@ -402,6 +402,15 @@ export function UserDashboardClient() {
     balanceIdr: number;
   } | null>(null);
 
+  const [profileMenuOpen, setProfileMenuOpen] = useState(false);
+  const [avatarImgError, setAvatarImgError] = useState(false);
+  const profileMenuRef = useRef<HTMLDivElement | null>(null);
+  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileTab, setProfileTab] = useState<"profile" | "password">("profile");
+  const [profileFeedback, setProfileFeedback] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
   const [profileFullName, setProfileFullName] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
@@ -597,23 +606,45 @@ export function UserDashboardClient() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        if (keyActionConfirm && !keyActionLoading) setKeyActionConfirm(null);
+        if (profileMenuOpen) setProfileMenuOpen(false);
+        else if (profileModalOpen) setProfileModalOpen(false);
+        else if (keyActionConfirm && !keyActionLoading) setKeyActionConfirm(null);
         else if (guideKey) setGuideKey(null);
         else if (inspectOrderId) setInspectOrderId(null);
         else if (orderOpen) setOrderOpen(false);
         else if (mobileNavOpen) setMobileNavOpen(false);
       }
     };
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        profileMenuOpen &&
+        profileMenuRef.current &&
+        !profileMenuRef.current.contains(e.target as Node)
+      ) {
+        setProfileMenuOpen(false);
+      }
+    };
     const onScroll = () => setScrolled(window.scrollY > 12);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("scroll", onScroll);
     };
-  }, [keyActionConfirm, keyActionLoading, guideKey, inspectOrderId, orderOpen, mobileNavOpen]);
+  }, [
+    profileMenuOpen,
+    profileModalOpen,
+    keyActionConfirm,
+    keyActionLoading,
+    guideKey,
+    inspectOrderId,
+    orderOpen,
+    mobileNavOpen,
+  ]);
 
-  const scrollToSection = (section: "overview" | "keys" | "usage" | "orders" | "account") => {
+  const scrollToSection = (section: "overview" | "keys" | "usage" | "orders") => {
     setActiveNav(section);
     setMobileNavOpen(false);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -625,11 +656,19 @@ export function UserDashboardClient() {
       keys: "portal-keys",
       usage: "portal-usage",
       orders: "portal-orders",
-      account: "portal-account",
     };
     const el = document.getElementById(idMap[section]);
     if (!el) return;
     el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "start" });
+  };
+
+  const openProfileModal = (tab: "profile" | "password") => {
+    setProfileTab(tab);
+    setProfileFullName(data?.user.fullName || "");
+    setProfileFeedback(null);
+    setProfileMenuOpen(false);
+    setMobileNavOpen(false);
+    setProfileModalOpen(true);
   };
 
   const handleLogout = async () => {
@@ -800,31 +839,74 @@ export function UserDashboardClient() {
     }
   };
 
+  const patchProfileWithRefresh = async (payload: Record<string, unknown>) => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const res = await fetch("/api/user/profile", {
+        method: "PATCH",
+        credentials: "same-origin",
+        cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.status === 401 && attempt === 0) {
+        const refreshRes = await fetch("/api/auth/refresh", {
+          method: "POST",
+          credentials: "same-origin",
+          cache: "no-store",
+        }).catch(() => null);
+        if (refreshRes?.ok) continue;
+      }
+      return res;
+    }
+    return fetch("/api/user/profile", {
+      method: "PATCH",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  };
+
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     if (savingProfile) return;
+    const trimmed = profileFullName.trim();
+    if (trimmed.length < 2 || trimmed.length > 80) {
+      setProfileFeedback({
+        type: "error",
+        text: "Nama lengkap wajib diisi (minimal 2 dan maksimal 80 karakter).",
+      });
+      return;
+    }
+    setProfileFeedback(null);
     setSavingProfile(true);
     try {
-      const res = await fetch("/api/user/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "update_profile",
-          fullName: profileFullName,
-        }),
+      const res = await patchProfileWithRefresh({
+        action: "update_profile",
+        fullName: trimmed,
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        showToast("error", json.error || "Gagal memperbarui nama profil.");
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 401) {
+        window.location.replace("/login?next=/dashboard");
         return;
       }
-      if (json.user?.fullName) {
-        setProfileFullName(json.user.fullName);
+      if (!res.ok || !json.success) {
+        const msg = json.error || "Gagal memperbarui nama profil.";
+        setProfileFeedback({ type: "error", text: msg });
+        showToast("error", msg);
+        return;
       }
-      showToast("success", json.message || "Nama lengkap berhasil diperbarui.");
+      const nextName = json.user?.fullName || trimmed;
+      setProfileFullName(nextName);
+      setData((prev) => (prev ? { ...prev, user: { ...prev.user, fullName: nextName } } : prev));
+      const msg = json.message || "Nama lengkap berhasil diperbarui.";
+      setProfileFeedback({ type: "success", text: msg });
+      showToast("success", msg);
       await loadData();
     } catch {
-      showToast("error", "Gagal menyimpan pembaruan profil.");
+      const msg = "Gagal menyimpan pembaruan profil. Periksa koneksi Anda.";
+      setProfileFeedback({ type: "error", text: msg });
+      showToast("error", msg);
     } finally {
       setSavingProfile(false);
     }
@@ -834,35 +916,48 @@ export function UserDashboardClient() {
     e.preventDefault();
     if (savingPassword) return;
     if (newPassword.length < 8) {
-      showToast("error", "Kata sandi baru minimal harus 8 karakter.");
+      setProfileFeedback({
+        type: "error",
+        text: "Kata sandi baru minimal harus 8 karakter.",
+      });
       return;
     }
     if (newPassword !== confirmNewPassword) {
-      showToast("error", "Konfirmasi kata sandi baru tidak cocok.");
+      setProfileFeedback({
+        type: "error",
+        text: "Konfirmasi kata sandi baru tidak cocok.",
+      });
       return;
     }
+    setProfileFeedback(null);
     setSavingPassword(true);
     try {
-      const res = await fetch("/api/user/profile", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "change_password",
-          currentPassword,
-          newPassword,
-        }),
+      const res = await patchProfileWithRefresh({
+        action: "change_password",
+        currentPassword,
+        newPassword,
       });
-      const json = await res.json();
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 401 && !json.error) {
+        window.location.replace("/login?next=/dashboard");
+        return;
+      }
       if (!res.ok || !json.success) {
-        showToast("error", json.error || "Gagal memperbarui kata sandi.");
+        const msg = json.error || "Gagal memperbarui kata sandi.";
+        setProfileFeedback({ type: "error", text: msg });
+        showToast("error", msg);
         return;
       }
       setCurrentPassword("");
       setNewPassword("");
       setConfirmNewPassword("");
-      showToast("success", json.message || "Kata sandi akun berhasil diperbarui.");
+      const msg = json.message || "Kata sandi akun berhasil diperbarui.";
+      setProfileFeedback({ type: "success", text: msg });
+      showToast("success", msg);
     } catch {
-      showToast("error", "Gagal memperbarui kata sandi akun.");
+      const msg = "Gagal memperbarui kata sandi akun.";
+      setProfileFeedback({ type: "error", text: msg });
+      showToast("error", msg);
     } finally {
       setSavingPassword(false);
     }
@@ -873,6 +968,9 @@ export function UserDashboardClient() {
   }
 
   const userInitials = getUserInitials(data.user.fullName);
+  const liveModalInitials = getUserInitials(profileFullName || data.user.fullName);
+  const firstDisplayName = (data.user.fullName || "Pengguna").trim().split(/\s+/)[0] || "Pengguna";
+  const showAvatarPhoto = Boolean(data.user.avatarUrl) && !avatarImgError;
   const filteredUsageLogs =
     usageKeyFilter === "all"
       ? data.usageLogs ?? []
@@ -943,17 +1041,6 @@ export function UserDashboardClient() {
                 </svg>
                 <span>Pesanan</span>
               </button>
-              <button
-                type="button"
-                className={`usr-nav-pill ${activeNav === "account" ? "is-active" : ""}`}
-                onClick={() => scrollToSection("account")}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="8" r="4" />
-                  <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
-                </svg>
-                <span>Akun</span>
-              </button>
             </div>
           </nav>
 
@@ -970,31 +1057,148 @@ export function UserDashboardClient() {
               Beranda
             </Link>
             <span className="usr-nav-sep is-desktop-only" aria-hidden="true" />
-            <span
-              className="usr-avatar-badge"
-              title={data.user.fullName || "Pengguna"}
-              aria-label={data.user.fullName || "Pengguna"}
-            >
-              {userInitials}
-            </span>
-            <button
-              type="button"
-              className="usr-logout-btn"
-              onClick={handleLogout}
-              disabled={loggingOut}
-              aria-busy={loggingOut}
-            >
-              {loggingOut ? (
-                <MicroSpinner size="xs" />
-              ) : (
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                  <polyline points="16 17 21 12 16 7" />
-                  <line x1="21" y1="12" x2="9" y2="12" />
+            <div className="usr-profile-menu-wrap" ref={profileMenuRef}>
+              <button
+                type="button"
+                className="usr-avatar-btn"
+                onClick={() => setProfileMenuOpen((prev) => !prev)}
+                aria-expanded={profileMenuOpen}
+                aria-haspopup="menu"
+                aria-label="Menu Profil & Pengaturan Akun"
+                title={data.user.fullName || "Profil Pengguna"}
+              >
+                <span className="usr-avatar-badge">
+                  {showAvatarPhoto ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={data.user.avatarUrl}
+                      alt=""
+                      className="usr-avatar-img"
+                      referrerPolicy="no-referrer"
+                      onError={() => setAvatarImgError(true)}
+                    />
+                  ) : (
+                    userInitials
+                  )}
+                </span>
+                <span className="usr-avatar-label">{firstDisplayName}</span>
+                <svg
+                  className="usr-avatar-chevron"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <polyline points="6 9 12 15 18 9" />
                 </svg>
+              </button>
+
+              {profileMenuOpen && (
+                <div className="usr-profile-dropdown" role="menu" aria-label="Menu Akun">
+                  <div className="usr-profile-dd-card">
+                    <span className="usr-dd-avatar">
+                      {showAvatarPhoto ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={data.user.avatarUrl}
+                          alt=""
+                          className="usr-avatar-img"
+                          referrerPolicy="no-referrer"
+                          onError={() => setAvatarImgError(true)}
+                        />
+                      ) : (
+                        userInitials
+                      )}
+                    </span>
+                    <div className="usr-dd-identity">
+                      <div className="usr-dd-name-row">
+                        <strong>{data.user.fullName || "Pengguna"}</strong>
+                        <span className={`usr-dd-role-badge ${data.user.role === "admin" ? "is-admin" : ""}`}>
+                          {data.user.role === "admin" ? "Admin" : "Pelanggan"}
+                        </span>
+                      </div>
+                      <span className="usr-dd-email" title={data.user.email}>
+                        {data.user.email}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="usr-profile-dd-list">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="usr-profile-dd-item"
+                      onClick={() => openProfileModal("profile")}
+                    >
+                      <span className="usr-dd-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                          <circle cx="12" cy="7" r="4" />
+                        </svg>
+                      </span>
+                      <span className="usr-dd-item-body">
+                        <strong>Edit Profil</strong>
+                        <small>Ubah nama tampilan akun</small>
+                      </span>
+                      <svg className="usr-dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="9 18 15 12 9 6" />
+                      </svg>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="usr-profile-dd-item"
+                      onClick={() => openProfileModal("password")}
+                    >
+                      <span className="usr-dd-icon" aria-hidden="true">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                          <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                        </svg>
+                      </span>
+                      <span className="usr-dd-item-body">
+                        <strong>Kata Sandi</strong>
+                        <small>Perbarui keamanan login</small>
+                      </span>
+                      <svg className="usr-dd-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="9 18 15 12 9 6" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div className="usr-profile-dd-sep" />
+
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="usr-profile-dd-item is-danger"
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                  >
+                    <span className="usr-dd-icon is-danger" aria-hidden="true">
+                      {loggingOut ? (
+                        <MicroSpinner size="xs" />
+                      ) : (
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                          <polyline points="16 17 21 12 16 7" />
+                          <line x1="21" y1="12" x2="9" y2="12" />
+                        </svg>
+                      )}
+                    </span>
+                    <span className="usr-dd-item-body">
+                      <strong>{loggingOut ? "Keluar..." : "Keluar dari Akun"}</strong>
+                    </span>
+                  </button>
+                </div>
               )}
-              <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
-            </button>
+            </div>
             <button
               type="button"
               className="usr-mobile-toggle"
@@ -1051,10 +1255,10 @@ export function UserDashboardClient() {
             </button>
             <button
               type="button"
-              className={`usr-drawer-item ${activeNav === "account" ? "is-active" : ""}`}
-              onClick={() => scrollToSection("account")}
+              className="usr-drawer-item"
+              onClick={() => openProfileModal("profile")}
             >
-              <span>Profil &amp; Keamanan Akun</span>
+              <span>Edit Profil &amp; Keamanan</span>
             </button>
             <div className="usr-drawer-sep" />
             {data.user.role === "admin" && (
@@ -1573,124 +1777,245 @@ export function UserDashboardClient() {
           )}
         </section>
 
-        {/* Pengaturan Profil & Keamanan Akun */}
-        <section id="portal-account" className="jt-panel-card usr-section-anchor">
-          <div className="jt-panel-card-head">
-            <div>
-              <div className="usr-card-title-row">
-                <h2>Profil &amp; Keamanan Akun</h2>
-                <span className="usr-count-pill">
-                  {data.user.role === "admin" ? "Administrator" : "Akun Pelanggan"}
-                </span>
-              </div>
-              <span className="jt-cell-muted">
-                Perbarui nama tampilan profil Anda atau ganti kata sandi secara berkala untuk menjaga keamanan API Key.
-              </span>
-            </div>
-          </div>
-
-          <div className="usr-account-grid">
-            <form onSubmit={handleUpdateProfile} className="usr-account-subcard">
-              <h3>Informasi Profil</h3>
-              <div className="jt-field">
-                <label htmlFor="acc-email">Alamat Gmail / Email</label>
-                <input
-                  id="acc-email"
-                  type="email"
-                  className="jt-input"
-                  value={data.user.email}
-                  disabled
-                  readOnly
-                />
-              </div>
-              <div className="jt-field">
-                <label htmlFor="acc-fullname">Nama Lengkap</label>
-                <input
-                  id="acc-fullname"
-                  type="text"
-                  className="jt-input"
-                  value={profileFullName}
-                  onChange={(e) => setProfileFullName(e.target.value)}
-                  placeholder="Nama lengkap Anda"
-                  minLength={2}
-                  maxLength={80}
-                  required
-                />
-              </div>
-              <button
-                type="submit"
-                className="jt-btn-primary-solid"
-                disabled={savingProfile}
-                aria-busy={savingProfile}
-              >
-                {savingProfile && <MicroSpinner />}
-                <span>{savingProfile ? "Menyimpan..." : "Simpan Nama Profil"}</span>
-              </button>
-            </form>
-
-            <form onSubmit={handleChangePassword} className="usr-account-subcard">
-              <div className="jt-label-row" style={{ marginBottom: "8px" }}>
-                <h3 style={{ margin: 0 }}>Ganti Kata Sandi</h3>
-                <Link href="/forgot-password" className="jt-forgot-link">
-                  Lupa kata sandi lama?
-                </Link>
-              </div>
-              <div className="jt-field">
-                <label htmlFor="acc-cur-pwd">Kata Sandi Saat Ini</label>
-                <input
-                  id="acc-cur-pwd"
-                  type="password"
-                  className="jt-input"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  placeholder="Masukkan kata sandi saat ini"
-                  required
-                  autoComplete="current-password"
-                />
-              </div>
-              <div className="jt-form-row-2">
-                <div className="jt-field">
-                  <label htmlFor="acc-new-pwd">Kata Sandi Baru</label>
-                  <input
-                    id="acc-new-pwd"
-                    type="password"
-                    className="jt-input"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Min. 8 karakter"
-                    minLength={8}
-                    required
-                    autoComplete="new-password"
-                  />
-                </div>
-                <div className="jt-field">
-                  <label htmlFor="acc-conf-pwd">Ulangi Kata Sandi Baru</label>
-                  <input
-                    id="acc-conf-pwd"
-                    type="password"
-                    className="jt-input"
-                    value={confirmNewPassword}
-                    onChange={(e) => setConfirmNewPassword(e.target.value)}
-                    placeholder="Ulangi kata sandi"
-                    minLength={8}
-                    required
-                    autoComplete="new-password"
-                  />
-                </div>
-              </div>
-              <button
-                type="submit"
-                className="jt-btn-secondary-clean"
-                disabled={savingPassword}
-                aria-busy={savingPassword}
-              >
-                {savingPassword && <MicroSpinner size="xs" />}
-                <span>{savingPassword ? "Memperbarui..." : "Perbarui Kata Sandi"}</span>
-              </button>
-            </form>
-          </div>
-        </section>
       </main>
+
+      {/* Modal Edit Profil & Keamanan Akun (dari Icon Profil Navbar) */}
+      {profileModalOpen && (
+        <div
+          className="jt-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pengaturan Profil & Keamanan Akun"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setProfileModalOpen(false);
+          }}
+        >
+          <div className="jt-modal-dialog is-profile">
+            <div className="jt-modal-head usr-profile-modal-head">
+              <div>
+                <h3>Pengaturan Akun</h3>
+                <p className="usr-profile-modal-sub">
+                  Kelola nama tampilan profil dan keamanan kata sandi Anda.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="jt-modal-close"
+                onClick={() => setProfileModalOpen(false)}
+                aria-label="Tutup"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="usr-profile-hero-card">
+              <span className="usr-profile-hero-avatar">
+                {showAvatarPhoto ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={data.user.avatarUrl}
+                    alt=""
+                    className="usr-avatar-img"
+                    referrerPolicy="no-referrer"
+                    onError={() => setAvatarImgError(true)}
+                  />
+                ) : (
+                  liveModalInitials
+                )}
+              </span>
+              <div className="usr-profile-hero-meta">
+                <div className="usr-profile-hero-top">
+                  <strong>{(profileFullName || data.user.fullName || "Pengguna").trim()}</strong>
+                  <span className="usr-verified-pill">
+                    <span className="usr-verified-dot" aria-hidden="true" />
+                    Aktif
+                  </span>
+                </div>
+                <span className="usr-profile-hero-email">{data.user.email}</span>
+              </div>
+            </div>
+
+            <div className="usr-profile-tabs" role="tablist" aria-label="Pengaturan Akun">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={profileTab === "profile"}
+                className={`usr-profile-tab ${profileTab === "profile" ? "is-active" : ""}`}
+                onClick={() => {
+                  setProfileTab("profile");
+                  setProfileFeedback(null);
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                  <circle cx="12" cy="7" r="4" />
+                </svg>
+                <span>Profil Saya</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={profileTab === "password"}
+                className={`usr-profile-tab ${profileTab === "password" ? "is-active" : ""}`}
+                onClick={() => {
+                  setProfileTab("password");
+                  setProfileFeedback(null);
+                }}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                </svg>
+                <span>Kata Sandi</span>
+              </button>
+            </div>
+
+            {profileFeedback && (
+              <div className={`jt-alert ${profileFeedback.type}`} role="status">
+                {profileFeedback.text}
+              </div>
+            )}
+
+            {profileTab === "profile" ? (
+              <form onSubmit={handleUpdateProfile}>
+                <div className="jt-field">
+                  <div className="jt-label-row">
+                    <label htmlFor="acc-fullname">Nama Tampilan</label>
+                    <span className="usr-char-count">{profileFullName.trim().length}/80</span>
+                  </div>
+                  <input
+                    id="acc-fullname"
+                    type="text"
+                    className="jt-input"
+                    value={profileFullName}
+                    onChange={(e) => setProfileFullName(e.target.value)}
+                    placeholder="Masukkan nama tampilan Anda"
+                    minLength={2}
+                    maxLength={80}
+                    required
+                    autoFocus
+                  />
+                </div>
+                <div className="jt-field">
+                  <div className="jt-label-row">
+                    <label htmlFor="acc-email">Email Terdaftar</label>
+                    <span className="usr-lock-tag">
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                        <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                      </svg>
+                      Terkunci
+                    </span>
+                  </div>
+                  <input
+                    id="acc-email"
+                    type="email"
+                    className="jt-input usr-input-readonly"
+                    value={data.user.email}
+                    disabled
+                    readOnly
+                  />
+                  <span className="usr-field-caption">
+                    Digunakan sebagai identitas utama akun dan tujuan pengiriman invoice / API Key.
+                  </span>
+                </div>
+                <div className="jt-modal-foot">
+                  <button
+                    type="button"
+                    className="jt-btn-secondary-clean"
+                    onClick={() => setProfileModalOpen(false)}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="jt-btn-primary-solid"
+                    disabled={savingProfile}
+                    aria-busy={savingProfile}
+                  >
+                    {savingProfile && <MicroSpinner />}
+                    <span>{savingProfile ? "Menyimpan..." : "Simpan Perubahan"}</span>
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleChangePassword}>
+                <div className="usr-pwd-hint-box">
+                  <span>Gunakan minimal 8 karakter kombinasi huruf &amp; angka.</span>
+                  <Link
+                    href="/forgot-password"
+                    className="jt-forgot-link"
+                    onClick={() => setProfileModalOpen(false)}
+                  >
+                    Lupa / belum atur sandi?
+                  </Link>
+                </div>
+                <div className="jt-field">
+                  <label htmlFor="acc-cur-pwd">Kata Sandi Saat Ini</label>
+                  <input
+                    id="acc-cur-pwd"
+                    type="password"
+                    className="jt-input"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Masukkan kata sandi saat ini"
+                    required
+                    autoComplete="current-password"
+                  />
+                </div>
+                <div className="jt-form-row-2">
+                  <div className="jt-field">
+                    <label htmlFor="acc-new-pwd">Kata Sandi Baru</label>
+                    <input
+                      id="acc-new-pwd"
+                      type="password"
+                      className="jt-input"
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Min. 8 karakter"
+                      minLength={8}
+                      required
+                      autoComplete="new-password"
+                    />
+                  </div>
+                  <div className="jt-field">
+                    <label htmlFor="acc-conf-pwd">Konfirmasi Sandi Baru</label>
+                    <input
+                      id="acc-conf-pwd"
+                      type="password"
+                      className="jt-input"
+                      value={confirmNewPassword}
+                      onChange={(e) => setConfirmNewPassword(e.target.value)}
+                      placeholder="Ulangi sandi baru"
+                      minLength={8}
+                      required
+                      autoComplete="new-password"
+                    />
+                  </div>
+                </div>
+                <div className="jt-modal-foot">
+                  <button
+                    type="button"
+                    className="jt-btn-secondary-clean"
+                    onClick={() => setProfileModalOpen(false)}
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="submit"
+                    className="jt-btn-primary-solid"
+                    disabled={savingPassword}
+                    aria-busy={savingPassword}
+                  >
+                    {savingPassword && <MicroSpinner />}
+                    <span>{savingPassword ? "Memperbarui..." : "Perbarui Kata Sandi"}</span>
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Modal Ajukan Pesanan Baru */}
       {orderOpen && (
