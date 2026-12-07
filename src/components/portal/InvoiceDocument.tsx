@@ -153,7 +153,11 @@ export function InvoiceDocument({
           <span className="jt-num">{formatIdr(order.baseIdr)}</span>
         </div>
         <div className="jt-invoice-sum-row">
-          <span>Biaya Layanan</span>
+          <span>
+            {order.gatewayProvider === "manual" && (order.feeIdr || 0) > 0 && (order.feeIdr || 0) < 1000
+              ? "Kode Unik Verifikasi (Masuk ke Saldo)"
+              : "Biaya Layanan"}
+          </span>
           <span className="jt-num">{formatIdr(order.feeIdr || 0)}</span>
         </div>
         <div className="jt-invoice-sum-row is-total">

@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 import {
   generateApiKey,
   generateInvoiceId,
@@ -1643,6 +1644,8 @@ export async function createUserOrderRequest(
 
   const invoiceId = generateInvoiceId();
   const now = new Date().toISOString();
+  // Tambahkan kode unik 3 digit hanya jika user belum melampirkan bukti transfer saat membuat pesanan
+  const uniqueCode = !proofCheck.value ? randomInt(101, 1000) : 0;
 
   const order: Order = {
     id: invoiceId,
@@ -1655,8 +1658,8 @@ export async function createUserOrderRequest(
     packageName,
     estPackage,
     baseIdr,
-    feeIdr: 0,
-    totalIdr: baseIdr,
+    feeIdr: uniqueCode,
+    totalIdr: baseIdr + uniqueCode,
     methodId: tier === "enterprise" ? "invoice-b2b" : "portal-transfer",
     methodName: (input.methodName || (tier === "enterprise" ? "Invoice B2B / Transfer PT" : "QRIS / Transfer Bank")).trim().slice(0, 50),
     status: "pending",

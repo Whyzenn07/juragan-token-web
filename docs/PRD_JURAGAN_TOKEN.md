@@ -685,6 +685,9 @@ Untuk menggantikan teks memuat statis dan memberikan umpan balik visual kelas fi
    - `tsc --noEmit` (`0` error), `eslint` seluruh file modifikasi/baru (`0` error/warning), dan `npm run build` (`43/43` rute App Router) lulus penuh.
    - `scripts/security-audit.cjs` (`0` secret bocor pada HTML awal & `24` client JS chunks) dan `scripts/test-errors.cjs` (**`13/13` PASS**) terverifikasi terhadap server lokal tersambung Supabase.
    - Inspeksi visual Chrome Desktop (`1440×900`) & Mobile (`390×844`) pada `/`, `/login`, `/signup`, `/docs`, `/status` lulus (**`10/10` PASS**, `0` console error, `0` horizontal overflow), teks catatan hijau OTP di tombol Google telah dibersihkan, dan Direct Google OAuth (`id_token + form_post`) menampilkan **`Lanjutkan ke Juragan Token`** tanpa link `*.supabase.co`.
+6. **Kanal Pembayaran Terpusat DANA + QRIS & Kode Unik 3 Digit (`src/lib/payment-channels.ts`, `/api/payment/channels`):**
+   - Menghapus rekening placeholder hardcoded dari UI `/dashboard`; seluruh kanal pembayaran aktif dibaca dari Environment Variables (`PAYMENT_ACCOUNT_MODE`, `PAYMENT_BENEFICIARY_NAME`, `PAYMENT_QRIS_IMAGE_URL`, `PAYMENT_DANA_NUMBER`, serta opsi `PAYMENT_GOPAY_NUMBER`/`SHOPEEPAY`/`OVO`/`BANK_*`) sehingga migrasi dari akun uji coba (`DANA + QRIS 081226983990 a.n WAHYU ARGO`, lengkap dengan generator VA BCA/Mandiri/BRI/BNI + modal zoom/unduh gambar QRIS asli) ke rekening resmi **PT Rejeki Digital Cemerlang** cukup mengubah env var tanpa ubah kode.
+   - Pesanan manual yang diajukan tanpa lampiran bukti awal otomatis memperoleh kode unik 3 digit (`101–999`) yang ikut dikreditkan ke saldo API Key saat disetujui Admin (`InvoiceDocument` menampilkan *"Kode Unik Verifikasi (Masuk ke Saldo)"*).
 
 ---
 
@@ -730,6 +733,7 @@ juragan-token-web/
 │   │   ├── keys.ts                               # Hashing SHA-256, rate-limiter, concurrency lock & IP whitelist
 │   │   ├── orders.ts                             # Siklus order, idempotency & pembuatan API Key atomik
 │   │   ├── admin-service.ts                      # Layanan dashboard admin, audit log & validasi bukti SS
+│   │   ├── payment-channels.ts                   # Konfigurasi kanal bayar manual terpusat (QRIS, DANA & VA)
 │   │   ├── payment-gateway.ts                    # Abstraksi gateway pembayaran & signature webhook
 │   │   ├── receipt-email.ts                      # Template email HTML bukti transaksi, OTP & reset password
 │   │   ├── supabase-server.ts                    # Verifikasi JWT JWKS & klien @supabase/server
@@ -760,6 +764,7 @@ juragan-token-web/
 │           ├── admin/{keys,keys/[hash],orders,orders/[id],overview,users}/
 │           ├── user/{dashboard,keys,profile}/
 │           ├── orders/{route.ts,[id]/route.ts,[id]/confirm/route.ts}
+│           ├── payment/channels/                 # Daftar kanal pembayaran manual aktif berbasis env
 │           ├── keys/check/, models/sync/, supabase/status/, test-email/, webhooks/payment/
 │           ├── v1/{chat/completions,messages,models}/
 │           └── v1beta/models/[...slug]/

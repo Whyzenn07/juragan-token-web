@@ -4,6 +4,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { Order, UsageLog, UserProfile } from "@/lib/store";
 import type { EnrichedKey } from "@/lib/admin-service";
+import {
+  DEFAULT_TESTING_PAYMENT_CHANNELS,
+  resolveChannelForMethod,
+  type PaymentChannelOption,
+} from "@/lib/payment-channels";
 import { GATEWAY_BASE_URL, GATEWAY_ORIGIN, modelsCatalog } from "@/data/catalog";
 import { ProofUploadDropzone } from "@/components/portal/ProofUploadDropzone";
 import { InvoiceDocument } from "@/components/portal/InvoiceDocument";
@@ -47,120 +52,104 @@ const extractModelIdFromNote = (noteText?: string) => {
   return "claude-opus-5-5";
 };
 
-type PaymentDestination = {
-  title: string;
-  channel: string;
-  codeLabel: string;
-  codeValue: string;
-  beneficiary: string;
-  hint: string;
-  isQris?: boolean;
-};
-
-const resolvePaymentDestination = (methodName: string): PaymentDestination => {
-  switch (methodName) {
-    case "BCA Virtual Account":
-      return {
-        title: "Transfer BCA Virtual Account",
-        channel: "Bank Central Asia (BCA · Kode 014)",
-        codeLabel: "No. Rekening / VA BCA",
-        codeValue: "869088123990",
-        beneficiary: "PT Rejeki Digital Cemerlang",
-        hint: "Transfer sesuai nominal ke rekening BCA resmi di atas, lalu unggah screenshot (SS) bukti berhasil.",
-      };
-    case "Mandiri Virtual Account":
-      return {
-        title: "Transfer Mandiri Virtual Account",
-        channel: "Bank Mandiri (Kode 008)",
-        codeLabel: "No. Rekening / VA Mandiri",
-        codeValue: "1240098812390",
-        beneficiary: "PT Rejeki Digital Cemerlang",
-        hint: "Transfer melalui Livin' by Mandiri atau ATM sesuai nominal tepat, lalu lampirkan SS bukti berhasil.",
-      };
-    case "Transfer Bank":
-      return {
-        title: "Transfer Bank (BI-FAST / Antar-Bank)",
-        channel: "Bank BCA Corporate (Kode 014)",
-        codeLabel: "Nomor Rekening Resmi",
-        codeValue: "869088123990",
-        beneficiary: "PT Rejeki Digital Cemerlang",
-        hint: "Dukung transfer dari semua bank nasional via BI-FAST. Cantumkan nomor referensi & unggah SS transfer.",
-      };
-    case "Invoice B2B & Transfer PT (IDR)":
-      return {
-        title: "Pembayaran Invoice B2B Korporat",
-        channel: "BCA Corporate (014) · Faktur Pajak Resmi",
-        codeLabel: "Rekening Giro Perusahaan",
-        codeValue: "869088123990",
-        beneficiary: "PT Rejeki Digital Cemerlang",
-        hint: "Anda dapat mengajukan pesanan terlebih dahulu untuk mencetak Invoice B2B resmi, lalu mengunggah bukti transfer PT menyusul.",
-      };
-    case "QRIS Instan":
-    default:
-      return {
-        title: "Scan / Bayar via QRIS Nasional",
-        channel: "Mendukung BCA, Mandiri, GoPay, OVO, DANA & ShopeePay",
-        codeLabel: "NMID Merchant Resmi",
-        codeValue: "ID2026081226983990",
-        beneficiary: "PT Rejeki Digital Cemerlang",
-        hint: "Pastikan nama merchant tampil sebagai PT Rejeki Digital Cemerlang dan transfer sesuai nominal tepat, lalu unggah SS pembayaran.",
-        isQris: true,
-      };
-  }
-};
-
-function QrisPreviewMark() {
-  return (
-    <div className="usr-qris-graphic" aria-label="QRIS Merchant PT Rejeki Digital Cemerlang">
-      <svg viewBox="0 0 64 64" width="58" height="58" role="img" aria-hidden="true">
-        <rect x="2" y="2" width="60" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1.5" />
-        <rect x="8" y="8" width="16" height="16" rx="2" fill="none" stroke="#0f172a" strokeWidth="3" />
-        <rect x="13" y="13" width="6" height="6" fill="#0f172a" />
-        <rect x="40" y="8" width="16" height="16" rx="2" fill="none" stroke="#0f172a" strokeWidth="3" />
-        <rect x="45" y="13" width="6" height="6" fill="#0f172a" />
-        <rect x="8" y="40" width="16" height="16" rx="2" fill="none" stroke="#0f172a" strokeWidth="3" />
-        <rect x="13" y="45" width="6" height="6" fill="#0f172a" />
-        <rect x="29" y="9" width="5" height="5" fill="#1d63dc" />
-        <rect x="29" y="18" width="5" height="6" fill="#0f172a" />
-        <rect x="9" y="29" width="6" height="5" fill="#0f172a" />
-        <rect x="19" y="29" width="8" height="6" fill="#1d63dc" />
-        <rect x="31" y="29" width="6" height="6" fill="#0f172a" />
-        <rect x="41" y="29" width="15" height="5" fill="#0f172a" />
-        <rect x="29" y="40" width="6" height="6" fill="#0f172a" />
-        <rect x="39" y="39" width="6" height="6" fill="#1d63dc" />
-        <rect x="49" y="40" width="7" height="7" fill="#0f172a" />
-        <rect x="29" y="50" width="9" height="6" fill="#0f172a" />
-        <rect x="43" y="50" width="13" height="6" fill="#1d63dc" />
-      </svg>
-      <span>QRIS</span>
-    </div>
-  );
-}
-
 function PaymentDestinationBox({
+  channels,
   methodName,
   amountIdr,
   copiedTag,
   onCopy,
+  includeUniqueHint,
 }: {
+  channels: PaymentChannelOption[];
   methodName: string;
   amountIdr: number;
   copiedTag: string | null;
   onCopy: (tag: string, value: string) => void;
+  includeUniqueHint?: boolean;
 }) {
-  const dest = resolvePaymentDestination(methodName);
+  const [selectedVaId, setSelectedVaId] = useState("");
+  const [qrisZoomOpen, setQrisZoomOpen] = useState(false);
+
+  const dest = resolveChannelForMethod(channels, methodName);
   const safeAmount = Math.max(0, Math.round(amountIdr || 0));
+  const vaList = dest.vaOptions ?? [];
+  const activeVa = vaList.find((v) => v.id === selectedVaId) ?? vaList[0];
+
+  const displayedCodeLabel = activeVa ? `${activeVa.bank} — No. Tujuan` : dest.codeLabel;
+  const displayedCodeValue = activeVa ? activeVa.vaNumber : dest.codeValue;
+  const displayedHint = activeVa ? activeVa.note : dest.hint;
 
   return (
-    <div className="usr-pay-dest-card" role="region" aria-label="Tujuan Pembayaran Resmi">
+    <div className="usr-pay-dest-card" role="region" aria-label="Tujuan Pembayaran">
       <div className="usr-pay-dest-top">
-        {dest.isQris && <QrisPreviewMark />}
+        {dest.isQris && dest.qrisImageUrl && (
+          <div className="usr-qris-real-box">
+            <button
+              type="button"
+              className="usr-qris-thumb-btn"
+              onClick={() => setQrisZoomOpen(true)}
+              aria-label="Perbesar kode QRIS"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={dest.qrisImageUrl}
+                alt={`QRIS Pembayaran a.n ${dest.beneficiary}`}
+                className="usr-qris-img"
+              />
+            </button>
+            <div className="usr-qris-actions">
+              <button
+                type="button"
+                className="usr-mini-copy-btn"
+                onClick={() => setQrisZoomOpen(true)}
+              >
+                Perbesar
+              </button>
+              <a
+                href={dest.qrisImageUrl}
+                download="QRIS-JuraganToken.jpg"
+                className="usr-mini-copy-btn"
+                style={{ textDecoration: "none" }}
+              >
+                Unduh
+              </a>
+            </div>
+          </div>
+        )}
         <div className="usr-pay-dest-head">
-          <span className="usr-pay-dest-kicker">TUJUAN PEMBAYARAN RESMI</span>
+          <span
+            className={`usr-pay-mode-pill ${
+              dest.accountMode === "temporary" ? "is-temporary" : "is-official"
+            }`}
+          >
+            {dest.accountMode === "temporary"
+              ? "REKENING UJI COBA / SEMENTARA"
+              : "TUJUAN PEMBAYARAN RESMI"}
+          </span>
           <strong>{dest.title}</strong>
           <small>{dest.channel}</small>
         </div>
       </div>
+
+      {vaList.length > 0 && (
+        <div className="usr-va-tabs" role="tablist" aria-label="Pilih bank tujuan Virtual Account">
+          {vaList.map((va) => {
+            const isSelected = activeVa?.id === va.id;
+            return (
+              <button
+                key={va.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                className={`usr-va-tab ${isSelected ? "is-active" : ""}`}
+                onClick={() => setSelectedVaId(va.id)}
+              >
+                {va.bank}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <div className="usr-pay-dest-grid">
         <div className="usr-pay-dest-item">
@@ -169,13 +158,13 @@ function PaymentDestinationBox({
         </div>
 
         <div className="usr-pay-dest-item">
-          <span className="usr-pay-item-label">{dest.codeLabel}</span>
+          <span className="usr-pay-item-label">{displayedCodeLabel}</span>
           <div className="usr-pay-copy-inline">
-            <code className="usr-pay-code">{dest.codeValue}</code>
+            <code className="usr-pay-code">{displayedCodeValue}</code>
             <button
               type="button"
               className="usr-mini-copy-btn"
-              onClick={() => onCopy("pay-code", dest.codeValue)}
+              onClick={() => onCopy("pay-code", displayedCodeValue)}
             >
               {copiedTag === "pay-code" ? "Tersalin ✓" : "Salin"}
             </button>
@@ -183,7 +172,9 @@ function PaymentDestinationBox({
         </div>
 
         <div className="usr-pay-dest-item">
-          <span className="usr-pay-item-label">Nominal Transfer</span>
+          <span className="usr-pay-item-label">
+            {includeUniqueHint ? "Nominal Estimasi (+Kode Unik di Invoice)" : "Nominal Transfer Tepat"}
+          </span>
           <div className="usr-pay-copy-inline">
             <strong className="usr-pay-amount">{formatIdr(safeAmount)}</strong>
             <button
@@ -197,7 +188,50 @@ function PaymentDestinationBox({
         </div>
       </div>
 
-      <p className="usr-pay-dest-hint">{dest.hint}</p>
+      <p className="usr-pay-dest-hint">{displayedHint}</p>
+
+      {qrisZoomOpen && dest.qrisImageUrl && (
+        <div
+          className="usr-qris-lightbox"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau QRIS Pembayaran"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setQrisZoomOpen(false);
+          }}
+        >
+          <div className="usr-qris-lightbox-card">
+            <div className="jt-modal-head" style={{ marginBottom: "10px" }}>
+              <h3>QRIS a.n {dest.beneficiary}</h3>
+              <button
+                type="button"
+                className="jt-modal-close"
+                onClick={() => setQrisZoomOpen(false)}
+                aria-label="Tutup pratinjau QRIS"
+              >
+                ✕
+              </button>
+            </div>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={dest.qrisImageUrl}
+              alt={`QRIS Pembayaran a.n ${dest.beneficiary}`}
+              className="usr-qris-lightbox-img"
+            />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", marginTop: "12px" }}>
+              <strong className="usr-pay-amount">{formatIdr(safeAmount)}</strong>
+              <a
+                href={dest.qrisImageUrl}
+                download="QRIS-JuraganToken.jpg"
+                className="jt-btn-secondary-clean"
+                style={{ textDecoration: "none" }}
+              >
+                Unduh Gambar QRIS
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -384,6 +418,9 @@ export function UserDashboardClient() {
   const [requiresTaxInvoice, setRequiresTaxInvoice] = useState(false);
   const [npwp, setNpwp] = useState("");
   const [amount, setAmount] = useState("50000");
+  const [paymentChannels, setPaymentChannels] = useState<PaymentChannelOption[]>(
+    DEFAULT_TESTING_PAYMENT_CHANNELS
+  );
   const [methodName, setMethodName] = useState("QRIS Instan");
   const [phone, setPhone] = useState("");
   const [note, setNote] = useState("");
@@ -514,7 +551,6 @@ export function UserDashboardClient() {
 
       if (tierParam === "enterprise") {
         setAccountTier("enterprise");
-        setMethodName("Invoice B2B & Transfer PT (IDR)");
         setAmount("500000");
         setOrderOpen(true);
       } else if (tierParam === "standard") {
@@ -531,6 +567,27 @@ export function UserDashboardClient() {
       if (orderParam || modelParam || tierParam) {
         window.history.replaceState({}, "", "/dashboard");
       }
+
+      fetch("/api/payment/channels", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((chJson) => {
+          if (chJson?.success && Array.isArray(chJson.channels) && chJson.channels.length > 0) {
+            const loadedChannels = chJson.channels as PaymentChannelOption[];
+            setPaymentChannels(loadedChannels);
+            setMethodName((prev) => {
+              if (
+                tierParam === "enterprise" &&
+                loadedChannels.some((c) => c.methodName === "Invoice B2B & Transfer PT (IDR)")
+              ) {
+                return "Invoice B2B & Transfer PT (IDR)";
+              }
+              return loadedChannels.some((c) => c.methodName === prev)
+                ? prev
+                : loadedChannels[0].methodName;
+            });
+          }
+        })
+        .catch(() => undefined);
 
       void loadData();
     }, 0);
@@ -618,16 +675,25 @@ export function UserDashboardClient() {
         showToast("error", json.error || "Gagal membuat permintaan pesanan.");
         return;
       }
+      const createdWithoutProof = !proofUrl;
       setOrderOpen(false);
       setNote("");
       setPaymentRef("");
       setProofUrl(undefined);
       setProofName(undefined);
-      showToast(
-        "success",
-        `Pesanan ${json.order.id} berhasil diajukan dan masuk ke antrean verifikasi Admin.`
-      );
       await loadData();
+      if (createdWithoutProof && json.order?.id) {
+        showToast(
+          "success",
+          `Pesanan ${json.order.id} dibuat! Transfer sesuai nominal tepat (termasuk kode unik) lalu unggah bukti SS.`
+        );
+        setInspectOrderId(json.order.id);
+      } else {
+        showToast(
+          "success",
+          `Pesanan ${json.order.id} berhasil diajukan dan masuk ke antrean verifikasi Admin.`
+        );
+      }
     } finally {
       setSubmitting(false);
     }
@@ -1709,10 +1775,14 @@ export function UserDashboardClient() {
                     const next = e.target.value as "standard" | "enterprise";
                     setAccountTier(next);
                     if (next === "enterprise") {
-                      setMethodName("Invoice B2B & Transfer PT (IDR)");
+                      setMethodName(
+                        paymentChannels.some((c) => c.methodName === "Invoice B2B & Transfer PT (IDR)")
+                          ? "Invoice B2B & Transfer PT (IDR)"
+                          : paymentChannels[0]?.methodName || "QRIS Instan"
+                      );
                       setAmount("500000");
                     } else {
-                      setMethodName("QRIS Instan");
+                      setMethodName(paymentChannels[0]?.methodName || "QRIS Instan");
                       setAmount("50000");
                     }
                   }}
@@ -1828,20 +1898,22 @@ export function UserDashboardClient() {
                     value={methodName}
                     onChange={(e) => setMethodName(e.target.value)}
                   >
-                    <option value="QRIS Instan">QRIS Instan</option>
-                    <option value="BCA Virtual Account">BCA Virtual Account</option>
-                    <option value="Mandiri Virtual Account">Mandiri Virtual Account</option>
-                    <option value="Transfer Bank">Transfer Bank</option>
-                    <option value="Invoice B2B & Transfer PT (IDR)">Invoice B2B &amp; Transfer PT (IDR)</option>
+                    {paymentChannels.map((ch) => (
+                      <option key={ch.id} value={ch.methodName}>
+                        {ch.methodName}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
 
               <PaymentDestinationBox
+                channels={paymentChannels}
                 methodName={methodName}
                 amountIdr={Number(amount) || 0}
                 copiedTag={copiedTag}
                 onCopy={(tag, value) => void handleCopy(tag, value)}
+                includeUniqueHint={!proofUrl}
               />
 
               <div className="jt-form-row-2">
@@ -1983,6 +2055,7 @@ export function UserDashboardClient() {
             {inspectedOrder.status === "pending" && (
               <form onSubmit={handleUploadExistingProof} style={{ marginTop: "18px" }}>
                 <PaymentDestinationBox
+                  channels={paymentChannels}
                   methodName={inspectedOrder.methodName}
                   amountIdr={inspectedOrder.totalIdr}
                   copiedTag={copiedTag}
