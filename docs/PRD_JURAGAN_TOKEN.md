@@ -1,8 +1,8 @@
 # Product Requirement Document (PRD): Juragantoken
 
-**Versi Dokumen:** 4.4.3  
+**Versi Dokumen:** 4.6.0  
 **Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Enterprise B2B & Production Hardened  
-**Tanggal Pembaruan:** 2 Desember 2026  
+**Tanggal Pembaruan:** 7 Desember 2026  
 **Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud, Netlify Hosting)  
 **Entitas Resmi:** PT Rejeki Digital Cemerlang  
 **Domain Hosting Produksi:** `https://juragan-token-web.netlify.app` *(Upstream AI Engine: `https://api.tokotokenai.com`)*  
@@ -16,7 +16,7 @@
 **Juragantoken** (`One Gateway. Every Intelligence.`) adalah gerbang utama API AI terpadu di Indonesia yang dikelola resmi oleh **PT Rejeki Digital Cemerlang** untuk menjembatani **kebutuhan teknis tim IT** sekaligus **efisiensi administratif tim Purchasing/Finance**, sambil tetap menyediakan jalur **Standard** yang fleksibel bagi developer dan tim kecil:
 
 1. **Pilar Tim IT (Keunggulan Teknis & Keamanan):**
-   - **1 Universal API Key (`jt-live-...`)** & **1 Base URL (`https://api.tokotokenai.com/v1`)** untuk mengakses 100+ model AI lintas 10+ provider (Anthropic Claude Opus/Sonnet 5.5, OpenAI Chat GPT 6 Astra / GPT-6 Sol, Google Gemini 4 Argon / 3.8 Flash, DeepSeek V4, Alibaba Qwen 3.7, xAI Grok 4, Kimi, MiniMax, GLM, Seed).
+   - **1 Universal API Key (`jt-live-...`)** & **1 Base URL Pelanggan (`https://juragan-token-web.netlify.app/v1`)** untuk mengakses 100+ model AI lintas 10+ provider (Anthropic Claude Opus/Sonnet 5.5, OpenAI Chat GPT 6 Astra / GPT-6 Sol, Google Gemini 4 Argon / 3.8 Flash, DeepSeek V4, Alibaba Qwen 3.7, xAI Grok 4, Kimi, MiniMax, GLM, Seed) melalui *upstream engine* server-side (`https://api.tokotokenai.com/v1`).
    - **Kontrol Whitelist IP Enterprise (`allowed_ips`):** Membatasi akses API Key hanya dari IP kantor atau server produksi (`403 ip_not_whitelisted_or_inactive` bagi IP tidak dikenal).
    - **Zero-Training & Zero-Retention Privacy:** Enkripsi TLS 1.3 dan hashing API Key satu arah SHA-256 tanpa menyimpan isi percakapan/kode sumber pengguna.
 2. **Pilar Tim Purchasing & Legal (Kepatuhan & Efisiensi Korporat):**
@@ -39,7 +39,7 @@ Adopsi kecerdasan buatan modern di perusahaan maupun tim developer Indonesia men
 
 ```mermaid
 flowchart TD
-    Start([User Masuk ke Website https://api.tokotokenai.com]) --> Hero[Hero Section: Value Proposition & CTA]
+    Start([User Masuk ke Website https://juragan-token-web.netlify.app]) --> Hero[Hero Section: Value Proposition & CTA]
     Hero --> Choice{Pilihan Interaksi}
     
     Choice -->|Eksplorasi Model| Catalog[Katalog Model AI & Kalkulator IDR]
@@ -298,10 +298,11 @@ sequenceDiagram
 - [x] **[✓] Panduan Setup Interaktif 4-in-1 & Halaman `/docs`, `/status`, `/privacy`, `/terms`:** Lengkap dan aktif.
 - [x] **[✓] Metadata SEO & OpenGraph:** Tampilan share WhatsApp profesional dan bebas kata "simulasi".
 
-### 4.4 Komponen Kesiapan Operasional Eksternal (Pending Activation)
-- [ ] **[~] Pengalihan Mode Demo ke Live (`DEMO_MODE=false` & `NEXT_PUBLIC_DEMO_MODE=false`):** Saklar siap diputar ke `false` saat API Create Transaction Payment Gateway riil diaktifkan.
-- [ ] **[~] Gambar QRIS Merchant Resmi / Dynamic QRIS API:** Menunggu unggah gambar QRIS berizin resmi ber-NMID atau kredensial produksi Midtrans/Tripay/Xendit.
-- [x] **[✓] Sandi Aplikasi Gmail SMTP (16 Karakter):** Sudah dikonfigurasi dan aktif mengirim email di Vercel Production.
+### 4.4 Komponen Kesiapan Operasional & Hardening Produksi
+- [x] **[✓] Penguncian Mode Produksi (`DEMO_MODE=false`, `NEXT_PUBLIC_DEMO_MODE=false`, `PRODUCTION_HARDENED=true`):** Aktif di Netlify Production; endpoint konfirmasi demo (`BUG-007`) terkunci `403`.
+- [x] **[✓] Master Engine AI Upstream (`UPSTREAM_ENGINE_KEY` & `GEMINI_API_KEY`):** Terpasang di Netlify Production dalam mode `live_central_engine`.
+- [x] **[✓] Sandi Aplikasi Gmail SMTP (16 Karakter):** Sudah dikonfigurasi dan aktif mengirim email di Netlify Production.
+- [ ] **[~] Gambar QRIS Merchant Resmi / Dynamic QRIS API (Payment Gateway Otomatis):** Mode pembayaran saat ini berjalan pada verifikasi transfer + bukti SS (`manual`); menunggu gambar QRIS ber-NMID resmi & kredensial *Create Transaction* Tripay/Midtrans/Xendit bila diotomatiskan.
 
 ---
 
@@ -329,7 +330,7 @@ $$\text{Biaya (IDR)} = \left\lceil \frac{\text{Prompt Tokens} + \text{Completion
 Sistem Juragan Token menjamin kompatibilitas 100% dengan 4 alat kerja utama pengembang:
 
 ### 6.1 Cursor AI & Windsurf IDE
-- **Base URL:** `https://api.tokotokenai.com/v1` (atau `http://localhost:3000/v1` pada tahap lokal)
+- **Base URL:** `https://juragan-token-web.netlify.app/v1` (atau `http://localhost:3000/v1` pada tahap lokal)
 - **API Key:** `jt-live-xxxxxxxxxxxxxxxxxxxx`
 - **Model Override:** `claude-sonnet-5-5`, `gpt-4o`, `gemini-3.8-flash`
 - **Konfigurasi:** Masuk ke `Cursor Settings` > `Models` > Aktifkan `OpenAI API Key` > Masukkan Base URL & API Key.
@@ -337,14 +338,14 @@ Sistem Juragan Token menjamin kompatibilitas 100% dengan 4 alat kerja utama peng
 ### 6.2 Claude Code CLI (Terminal Anthropic)
 - **Environment Variables:**
   ```bash
-  export ANTHROPIC_BASE_URL="https://api.tokotokenai.com/v1"
+  export ANTHROPIC_BASE_URL="https://juragan-token-web.netlify.app"
   export ANTHROPIC_API_KEY="jt-live-xxxxxxxxxxxxxxxxxxxx"
   ```
 - **Eksekusi:** Jalankan perintah `claude` langsung di terminal kerja.
 
 ### 6.3 Chatbox (Desktop & Web App)
 - **AI Model Provider:** Pilih `OpenAI API`
-- **API Host:** `https://api.tokotokenai.com` (otomatis menambahkan `/v1`)
+- **API Host:** `https://juragan-token-web.netlify.app` (otomatis menambahkan `/v1`)
 - **API Key:** `jt-live-xxxxxxxxxxxxxxxxxxxx`
 - **Model:** `claude-opus-5-5` atau `gemini-3.8-flash`
 
@@ -353,7 +354,7 @@ Sistem Juragan Token menjamin kompatibilitas 100% dengan 4 alat kerja utama peng
 from openai import OpenAI
 
 client = OpenAI(
-    base_url="https://api.tokotokenai.com/v1",
+    base_url="https://juragan-token-web.netlify.app/v1",
     api_key="jt-live-xxxxxxxxxxxxxxxxxxxx"
 )
 
@@ -370,24 +371,25 @@ print(response.choices[0].message.content)
 
 | Nama Variabel | Wajib/Opsional | Nilai Default / Format | Fungsi & Keterangan |
 | :--- | :---: | :--- | :--- |
-| `NEXT_PUBLIC_APP_URL` | Wajib | `https://api.tokotokenai.com` | URL domain publik website untuk penentuan canonical SEO & OpenGraph. |
-| `GATEWAY_BASE_URL` | Wajib | `https://api.tokotokenai.com/v1` | URL gateway acuan pada email bukti pembayaran. |
-| `NEXT_PUBLIC_SUPABASE_URL` | Wajib | `https://nzcblpzianzbgbwglhxc.supabase.co` | Endpoint REST API Cloud PostgreSQL Supabase. |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Wajib | `sb_publishable_...` | Kunci anon/publishable untuk query frontend & backend ke Supabase. |
-| `SUPABASE_SECRET_KEY` | Opsional | `sb_secret_...` | Service Role Key untuk bypass RLS (keperluan migrasi database). |
-| `GEMINI_API_KEY` | Wajib | `AQ.Ab8RN6KZoZ...` | Master API Key Google AI Studio untuk pemrosesan direct model Gemini Flash/Pro. |
-| `UPSTREAM_ENGINE_URL` | Wajib | `https://api.tokotokenai.com/v1` | Endpoint Central Engine untuk pass-through request Claude/GPT-4o/DeepSeek. |
-| `UPSTREAM_ENGINE_KEY` | Opsional | `sk-...` | Token otentikasi internal jika Central Engine mewajibkan master header khusus. |
-| `TRIPAY_PRIVATE_KEY` | Opsional | String Kunci Rahasia | Kunci rahasia untuk validasi HMAC-SHA256 callback Tripay. |
-| `MIDTRANS_SERVER_KEY` | Opsional | String Kunci Server | Kunci rahasia untuk validasi hash SHA-512 callback Midtrans. |
-| `XENDIT_CALLBACK_TOKEN` | Opsional | String Token | Token verifikasi header callback webhook Xendit. |
-| `GMAIL_USER` | Opsional | `email@gmail.com` | Alamat Gmail resmi pengirim kuitansi pembelian. |
-| `GMAIL_APP_PASSWORD` | Opsional | 16 Karakter Sandi Aplikasi | Sandi aplikasi Google untuk otentikasi aman tanpa 2FA. |
-| `GMAIL_FROM_NAME` | Opsional | `Juragan Token Indonesia` | Nama pengirim yang tampil di inbox pembeli. |
+| `NEXT_PUBLIC_APP_URL` | Wajib | `https://juragan-token-web.netlify.app` | URL domain publik website untuk canonical SEO, OpenGraph, dan callback OAuth. |
+| `GATEWAY_BASE_URL` | Wajib | `https://juragan-token-web.netlify.app/v1` | URL gateway pelanggan pada email bukti pembayaran & workbench `/docs`. |
+| `NEXT_PUBLIC_SUPABASE_URL` / `SUPABASE_URL` | Wajib | `https://<project-ref>.supabase.co` | Endpoint REST API & Auth Cloud PostgreSQL Supabase. |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` / `SUPABASE_PUBLISHABLE_KEY` | Wajib | `sb_publishable_...` | Kunci publik/publishable untuk autentikasi dan query RLS Supabase. |
+| `SUPABASE_SECRET_KEY` | Opsional | `sb_secret_...` | Service Role Secret Key khusus server-side untuk operasi Admin & atomic RPC. |
+| `SUPABASE_JWKS_URL` | Opsional | `https://<project-ref>.supabase.co/auth/v1/.well-known/jwks.json` | Endpoint JWKS untuk verifikasi signature JWT sesi pengguna secara cepat di server. |
+| `GEMINI_API_KEY` | Wajib | `AIza...` / `AQ....` | Master API Key Google AI Studio untuk pemrosesan direct model Gemini Flash/Pro. |
+| `UPSTREAM_ENGINE_URL` | Wajib | `https://api.tokotokenai.com/v1` | Endpoint Central Engine untuk pass-through request Claude, GPT, DeepSeek, Qwen, Kimi, GLM. |
+| `UPSTREAM_ENGINE_KEY` | Wajib (Prod) | `sk-...` | Master API Key rahasia server untuk autentikasi ke supplier Central Engine. |
+| `GOOGLE_OAUTH_CLIENT_ID` | Disarankan | `<id>.apps.googleusercontent.com` | Mengaktifkan **Direct Google OAuth (`id_token + form_post`)** agar layar Google menampilkan Juragan Token, bukan `*.supabase.co`. |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | Opsional | `GOCSPX-...` | Opsional untuk mengaktifkan alur Direct Google OAuth `authorization_code`. |
+| `GMAIL_USER` / `GMAIL_APP_PASSWORD` | Opsional | `email@gmail.com` / 16 digit sandi | Kredensial SMTP Gmail untuk pengiriman email bukti transaksi, reset sandi, dan OTP 6 digit. |
+| `GMAIL_FROM_NAME` | Opsional | `Juragantoken — PT Rejeki Digital Cemerlang` | Nama pengirim resmi yang tampil di inbox pembeli. |
+| `REQUIRE_SIGNUP_OTP` | Opsional | `"true"` / `"false"` | Override verifikasi OTP 6 digit pendaftaran `/signup` (default aktif otomatis saat SMTP/hardening aktif). |
+| `TRIPAY_PRIVATE_KEY` / `MIDTRANS_SERVER_KEY` / `XENDIT_CALLBACK_TOKEN` | Opsional | String Kunci Rahasia | Kunci verifikasi callback webhook untuk provider Payment Gateway live. |
 | `NEXT_PUBLIC_WHATSAPP_NUMBER` | Wajib | `6281226983990` | Nomor WhatsApp resmi Customer Care & Konfirmasi Pesanan. |
-| `DEMO_MODE` | Wajib | `"true"` atau `"false"` | Mengontrol tombol simulasi bayar di backend. |
-| `NEXT_PUBLIC_DEMO_MODE` | Wajib | `"true"` atau `"false"` | Mengontrol tampilan badge dan tombol simulasi di modal frontend. |
-| `ADMIN_SECRET` | Wajib | String acak panjang | Kunci pengaman untuk memicu konfirmasi manual pesanan via API. |
+| `PRODUCTION_HARDENED` | Wajib (Prod) | `"true"` / `"false"` | Mengunci mode produksi *fail-closed* (menonaktifkan simulasi demo & seeded fallback). |
+| `DEMO_MODE` / `NEXT_PUBLIC_DEMO_MODE` | Wajib | `"true"` / `"false"` | Mengontrol tombol simulasi bayar di backend dan modal frontend (`"false"` di produksi). |
+| `ADMIN_SECRET` / `ADMIN_EMAILS` | Wajib | String acak 32+ char / CSV email | Kunci admin API internal & daftar email berhak menjadi administrator `/admin`. |
 
 ---
 
@@ -414,7 +416,7 @@ Juragan Token didesain dengan prinsip keamanan data (*privacy-by-design*):
 ## 9. Langkah Verifikasi Fungsional (Sebelum Go-Live)
 
 1. **Uji Coba Inferensi Kunci Aktif:**
-   - Gunakan kunci aktif yang ada di database (`jt-live-ALbbK0UWHQg0ezVDdoFeDDzU`) untuk memanggil `POST /v1/chat/completions` dengan model `gemini-3.8-flash`.
+   - Gunakan kunci aktif pelanggan (`jt-live-xxxxxxxxxxxxxxxxxxxx`) untuk memanggil `POST /v1/chat/completions` dengan model `gemini-3.8-flash`.
    - Pastikan saldo di Supabase berkurang sesuai formula tarif.
    - Pastikan log transaksi tercatat di tabel `public.usage_logs`.
 2. **Uji Coba Portal Cek Saldo & Top-Up Terusan:**
@@ -500,20 +502,20 @@ Rilis **v4.0.0** menutup siklus penuh *end-to-end* mulai dari pendaftaran penggu
 
 ---
 
-## 12. Analisis Kesenjangan Sistem (*Gap Analysis*)
+## 12. Analisis Kesenjangan Sistem (*Gap Analysis* — Status Pembaruan `v4.5.0`)
 
-Audit kode sumber dan hasil uji *end-to-end* pada tanggal **24 November 2026** mengidentifikasi kesenjangan nyata antara implementasi saat ini dengan kesiapan produksi skala komersial penuh:
+Audit kode sumber awal pada **24 November 2026** mengidentifikasi kesenjangan di bawah ini. Sebagian besar telah ditutup pada rilis **`v4.2.0` – `v4.5.0`**, menyisakan item skalabilitas & operasional berikut:
 
-| Prioritas | Komponen / File Terkait | Kesenjangan yang Ditemukan (Temuan Nyata Codebase) | Dampak | Rekomendasi Penutupan Gap |
-| :---: | :--- | :--- | :--- | :--- |
-| **P0** | `.env.local`, `src/lib/gateway.ts`, `src/lib/site-config.ts`, `src/lib/receipt-email.ts` | Kredensial produksi belum diisi pada environment aktif: `UPSTREAM_ENGINE_KEY` / `GEMINI_API_KEY` belum terset (`awaiting_dev_key`, sehingga inference `POST /v1/chat/completions` mengembalikan `503`), Supabase masih berada di Local JSON fallback (`data/store.json`), `GMAIL_APP_PASSWORD` belum aktif (`simulated` mode), `WHATSAPP_DISPLAY` masih nomor uji `0812-2698-3990`, dan `ENABLE_CHECKOUT` masih `false`. | Gateway belum dapat meneruskan inference LLM riil ke upstream, notifikasi email/DB cloud berjalan dalam mode lokal/simulasi, dan kasir katalog publik belum terbuka. | Pasang `UPSTREAM_ENGINE_KEY`, `GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SECRET_KEY`, `GMAIL_USER`, `GMAIL_APP_PASSWORD`, perbarui nomor WhatsApp resmi, dan atur `NEXT_PUBLIC_ENABLE_CHECKOUT` sesuai fase rilis. |
-| **P0** | `src/lib/gateway.ts`, `src/lib/keys.ts` (`rateLimited`) | Rate limiter gateway (`60 RPM` umum, `20 RPM` frontier, max `5` concurrent stream) dan rate limiter endpoint `/api/auth/*` masih memakai `Map` in-memory per proses/isolate Node.js. | Pada deployment serverless multi-instance (Vercel), batas kecepatan tidak sinkron antar node dan ter-reset saat *cold start*. | Migrasikan `rateLimited()` dan pelacakan concurrent stream ke backend terdistribusi seperti **Upstash Redis** (`@upstash/ratelimit`). |
-| **P0** | `src/app/api/v1/` (`chat/completions`, `models`) vs `src/app/docs/DocsClient.tsx`, `next.config.ts` | Folder `src/app/api/v1/` saat ini hanya mengimplementasikan `/api/v1/chat/completions/route.ts` dan `/api/v1/models/route.ts` (direwrite lewat `next.config.ts` `/v1/:path*` $\rightarrow$ `/api/v1/:path*`), belum memiliki `/api/v1/messages/route.ts` (*Anthropic native Messages API adapter*). | Pemanggilan native Claude Code CLI langsung ke server Next.js localhost (`/v1/messages`) belum ditangani di gateway lokal kecuali upstream proxy sudah memetakan `/v1/messages`. | Implementasikan `src/app/api/v1/messages/route.ts` yang menerjemahkan skema Anthropic Messages API (termasuk event SSE) ke layer autentikasi, IP whitelist, dan metering `src/lib/gateway.ts`. |
-| **P1** | `src/app/dashboard/UserDashboardClient.tsx` | Kartu tujuan pembayaran resmi & *One-Time Plaintext API Key Reveal* **sudah selesai aktif (v4.1.0)**; item yang tersisa di `/dashboard` adalah tabel **riwayat pemakaian token per request (`usageLogs`)** langsung di dalam portal login (saat ini tersedia via modal publik `/api/keys/check`). | Pengguna yang sudah login belum bisa melihat rincian log pemakaian token harian per request/departemen langsung di tab `/dashboard`. | Tambahkan seksi/tabel `usageLogs` per akun & departemen di `/dashboard` dari `getUserDashboardData()`. |
-| **P1** | `src/app/admin/AdminDashboardClient.tsx` vs `src/app/api/admin/users/route.ts` | Endpoint backend `PATCH /api/admin/users` (`adminUpdateUserRole`) untuk mengubah role `user` $\leftrightarrow$ `admin` sudah tersedia, namun tombol ubah role belum ada di UI tab *User & API Key* (juga belum ada tombol ekspor CSV untuk pesanan/audit log). | Promosi/demosi admin masih harus dipanggil lewat API langsung atau database SQL, dan rekonsiliasi keuangan tim Finance membutuhkan salin manual. | Tambahkan kontrol toggle role (dengan konfirmasi aman) di panel *User & API Key* serta fitur unduh laporan **Export CSV / Rekapitulasi Bulanan**. |
-| **P1** | `src/lib/admin-service.ts` (`POST /api/user/dashboard` vs `POST /api/orders`) & Webhook Pembayaran | Pada pengujian live (`POST /api/user/dashboard`), nominal `baseIdr: 75000` tersimpan bulat sebagai `totalIdr: 75000` (tanpa kode unik 3 digit seperti di alur `POST /api/orders` + webhook Tripay/Midtrans/Xendit). Verifikasi order portal masih bertumpu penuh pada approval manual Admin. | Di volume tinggi tanpa kode unik atau API *Create Transaction* Payment Gateway riil, pencocokan mutasi bank manual rentan antrean. | Terapkan kode unik atau integrasikan langsung **Dynamic QRIS / Virtual Account** Tripay/Midtrans pada `createUserOrderRequest()` sehingga status otomatis berpindah ke `paid` via `/api/webhooks/payment`. |
-| **P2** | `src/app/status/page.tsx`, `src/app/privacy/page.tsx`, `src/app/terms/page.tsx`, `src/components/modals/PaymentModal.tsx` | Masih terdapat konsistensi nama entitas lama dan link jangkar usang: `src/app/status/page.tsx` baris 35 mengarah ke `/#katalog-retail` (bagian yang tersembunyi saat `ENABLE_CHECKOUT = false`) dan baris 20–23 & 46 menyebut `Juragan Token Indonesia`; `privacy/page.tsx` & `terms/page.tsx` memakai `Juragan Token Indonesia`; `PaymentModal.tsx` masih menyebut `PT JURAGAN TOKEN INDONESIA`. | Mengurangi keseragaman branding hukum korporat (**PT Rejeki Digital Cemerlang**) serta memicu dead anchor pada tombol navigasi `/status`. | Seragamkan seluruh teks entitas resmi menjadi **PT Rejeki Digital Cemerlang** dan perbarui tautan `/status` ke `/#keunggulan` atau `/docs`. |
-| **P2** | CI/CD & Test Automation (`package.json`, `scripts/`) | Suite `scripts/security-audit.cjs` dan `scripts/test-errors.cjs` sudah ada, tetapi skenario E2E lengkap (User Signup $\rightarrow$ Order+SS $\rightarrow$ RBAC/IDOR $\rightarrow$ Admin Drawer Approve $\rightarrow$ IP Whitelist $\rightarrow$ Gateway $\rightarrow$ CDP Browser UI) belum terintegrasi menjadi perintah `npm test` / GitHub Actions workflow. | Regresi lintas modul (UI, API, Gateway, RBAC) dapat terlewat saat pengembangan cepat jika hanya mengandalkan build Next.js. | Promosikan skrip pengujian E2E lengkap menjadi test runner otomatis (`npm run test:e2e`) di pipeline CI/CD. |
+| Prioritas | Komponen / File Terkait | Item Kesenjangan & Status Aktual | Dampak / Kondisi Saat Ini | Status |
+| :---: | :--- | :--- | :--- | :---: |
+| **P0** | Netlify Env, `src/lib/gateway.ts`, `src/lib/receipt-email.ts` | Konfigurasi `UPSTREAM_ENGINE_KEY`, `GEMINI_API_KEY`, Supabase Cloud SDK + JWKS, Gmail SMTP, & `PRODUCTION_HARDENED=true` di Netlify Production. *(Catatan: pool Claude di supplier `api.tokotokenai.com` masih perlu verifikasi kuota/routing aktif di dashboard supplier; `NEXT_PUBLIC_ENABLE_CHECKOUT` sengaja tetap `false` untuk mode Company Profile).* | Gateway OpenAI, Gemini Direct/Native, email & DB cloud live berfungsi (`19/19` Live QA `v4.4.5`). | **`[✓] SELESAI`** *(Gateway Live; cek pool Claude supplier)* |
+| **P0** | `src/lib/gateway.ts`, `src/lib/keys.ts` (`rateLimited`) | Rate limiter (`60 RPM` umum, `20 RPM` frontier, max `5` concurrent stream) & rate limit `/api/auth/*` masih memakai `Map` *in-memory* per isolate Node.js. | Pada *serverless* multi-instance (Netlify Functions), hitungan tidak sinkron antar instance & ter-reset saat *cold start*. | **`[ ] TERBUKA`** *(Target Upstash Redis)* |
+| **P0** | `src/app/api/v1/messages/route.ts`, `src/app/api/v1beta/models/[...slug]/route.ts`, `next.config.ts` | Adapter protokol Anthropic (`/v1/messages`) dan Gemini Native (`/v1beta/models/[...slug]`) beserta failover & timeout budget `20s / 7.5s`. | Terimplementasi penuh dan teruji pada rilis `v4.4.2` – `v4.4.5`. | **`[✓] SELESAI (`v4.4.5`)`** |
+| **P1** | `src/app/dashboard/UserDashboardClient.tsx`, `/api/user/dashboard` | Tabel riwayat pemakaian token (`usage_logs`) & aksi mandiri **Rotate / Revoke Key** + **Show Full Key Workbench** langsung di portal `/dashboard`. | Pelanggan melihat log pemakaian harian, mengelola key mandiri, & copas snippet siap pakai. | **`[✓] SELESAI (`v4.4.0`–`v4.4.3`)`** |
+| **P1** | `src/app/admin/AdminDashboardClient.tsx`, `/api/admin/users` | UI toggle role `user` $\leftrightarrow$ `admin` (`PATCH /api/admin/users`) + ekspor CSV dengan proteksi *CSV formula injection* (Orders, Keys, Users, Audit Log). | Admin dapat mengelola hak akses & mengunduh rekapan CSV langsung dari panel `/admin`. | **`[✓] SELESAI (`v4.5.0`)`** |
+| **P1** | `src/lib/admin-service.ts`, `/api/webhooks/payment`, `public/images/qris-code.png` | Integrasi API *Create Transaction* Payment Gateway otomatis (Dynamic QRIS / VA Tripay/Midtrans/Xendit) + kode unik 3 digit & gambar QRIS ber-NMID resmi. | Saat ini verifikasi order portal sengaja berjalan pada mode `manual` + upload bukti SS lewat Admin Drawer. | **`[ ] TERBUKA`** *(Sesuai keputusan PG)* |
+| **P2** | `src/app/status/StatusClient.tsx`, `PaymentModal.tsx`, `catalog.ts`, `receipt-email.ts` | Penyeragaman branding hukum ke **PT Rejeki Digital Cemerlang**, perbaikan Base URL pelanggan di `/status`, & penghapusan sisa teks lama `PT JURAGAN TOKEN INDONESIA` / `Juragan Token Indonesia`. | Konsisten menggunakan identitas PT resmi dan domain gateway pelanggan. | **`[✓] SELESAI (`v4.5.0`)`** |
+| **P2** | CI/CD & Test Automation (`package.json`, `.github/workflows/`) | Promosi skrip pengujian E2E (`run_qa_suite.mjs`, `verify_v44_features.mjs`, `run_prod_api_qa.mjs`) ke dalam `npm test` & GitHub Actions workflow. | Skrip uji lengkap sudah tersedia & lolos lokal (`23/23` & `6/6`), belum terotomasi di GitHub Actions. | **`[ ] TERBUKA`** |
 
 ---
 
@@ -619,9 +621,9 @@ Berdasarkan dokumentasi resmi `api.tokotokenai.com`:
 ### 15.4 Checklist Final 1x Deploy Bersih ke Netlify Production
 1. [x] Environment Variables keamanan Netlify sudah disetel: `PRODUCTION_HARDENED="true"`, `DEMO_MODE="false"`, `NEXT_PUBLIC_DEMO_MODE="false"`, `NEXT_PUBLIC_APP_URL="https://juragan-token-web.netlify.app"`.
 2. [x] Perbaikan kode lokal **T-01** & **T-02** selesai dan terverifikasi (`tsc`, `eslint`, `npm run build`, serta QA suite lulus 100%).
-3. [ ] Buat Master API Key (`sk-...`) di `api.tokotokenai.com` (`General → API Keys → New`), pastikan saldo `Wallet` terisi, lalu simpan sebagai `UPSTREAM_ENGINE_KEY` di Netlify Environment Variables *(serta ubah `GATEWAY_BASE_URL` menjadi `https://juragan-token-web.netlify.app/v1`)*.
-4. [ ] Pastikan kata sandi akun Admin di Supabase Authentication sudah diganti dari kata sandi pengembangan.
-5. [ ] Eksekusi **1x deploy bersih ke Netlify Production** via arsip Git (`git archive`) agar kredit bulanan Netlify tetap hemat, lalu uji `/api/supabase/status`, `/robots.txt`, `/forgot-password`, dan 1 transaksi/inferensi nyata (`jt-live-...`).
+3. [x] Buat Master API Key (`sk-...`) di `api.tokotokenai.com` (`General → API Keys → New`), pastikan saldo `Wallet` terisi, lalu simpan sebagai `UPSTREAM_ENGINE_KEY` di Netlify Environment Variables *(serta ubah `GATEWAY_BASE_URL` menjadi `https://juragan-token-web.netlify.app/v1`)*.
+4. [ ] Pastikan kata sandi akun Admin di Supabase Authentication sudah diganti dari kata sandi pengembangan *(tindakan operasional pemilik akun)*.
+5. [x] Eksekusi deploy bersih ke Netlify Production via arsip Git (`git archive`), lalu uji `/api/supabase/status`, `/robots.txt`, `/forgot-password`, dan inferensi nyata multi-protokol (`19/19 PASS` pada `v4.4.5`).
 
 ---
 
@@ -636,4 +638,135 @@ Untuk memastikan pengguna baru maupun developer langsung bisa *copy-paste* konfi
 2. **Upgrade Workbench `/docs` ([`src/app/docs/DocsClient.tsx`](../src/app/docs/DocsClient.tsx)):**
    - Menambahkan tab **`Codex CLI`** dan **`Gemini CLI`** secara penuh untuk Windows PowerShell, Windows CMD, macOS, dan Linux.
    - Menambahkan **API Key Auto-Fill Bar** (tersimpan sementara di `sessionStorage` browser lokal saja, **tidak pernah dikirim ke server**), tombol **`Show full key`**, dan pintasan 1-klik **`Pakai Key Sesi Ini`** bila kunci baru saja disalin dari `/dashboard`. Saat aktif, seluruh snippet kode & `ConfigCard` (Cursor/Cline/Chatbox) langsung menyuntikkan `jt-live-...` siap pakai.
+
+---
+
+## 17. Pembaruan `v4.4.4` – `v4.5.1` — Gateway Resilience, Timeout Hardening, Branding Unification, Admin CSV & Hybrid Email OTP
+
+1. **Perbaikan Resilience & Pemetaan Model Gateway (`v4.4.4`, commit `c791c9a`):**
+   - **Menutup `BUG-008` (`/v1beta/models/[...slug]`):** Jalur Gemini Native (`Gemini CLI` / Google GenAI SDK) kini memakai kandidat model tangguh Google AI Studio (`gemini-flash-lite-latest`, `gemini-flash-latest`, `gemini-pro-latest` via `getGeminiDirectCandidates()`) serta failover otomatis ke Central Engine saat model preview mengalami `503 UNAVAILABLE`. Terverifikasi **HTTP `200`** live (`"GEMINI_NATIVE_OK"`, `costIdr=15`).
+   - **Perbaikan `BUG-009` Alias & Pool Resolver (`src/lib/gateway.ts`):** Menghapus *over-aliasing* pada model yang memang tersedia secara native di `api.tokotokenai.com/api/pricing` (`claude-sonnet-5-5`, `claude-opus-5-5`, `gemini-3.8-flash`) dan menambahkan helper `getClaudeFallbackModels()`.
+2. **Penguatan Batas Waktu (*Timeout Budget*) & Sanitasi Error (`v4.4.5`, commit `1f2ae22`):**
+   - **Anggaran Waktu Ketat (`20 detik` total / `7,5 detik` per percobaan via `AbortController`):** Diterapkan di `/api/v1/messages/route.ts` dan `/api/v1beta/models/[...slug]/route.ts` bersama pembatasan fallback Claude maksimal `3` model (dan `0` fallback Claude untuk model non-Claude seperti `gpt-5.5`) agar fungsi serverless Netlify tidak pernah terkena batas *timeout* AWS Lambda `30 detik` (`HTTP 502`).
+   - **Sanitasi Error Upstream (`sanitizeUpstreamErrorMessage()`):** Membersihkan `(request id: ...)` internal dan memetakan pesan teknis/bahasa asing dari supplier (`insufficient_user_quota`, `Supply pool unavailable`, `system cpu overloaded`) menjadi pesan bahasa Indonesia yang aman bagi pengguna.
+   - **Hasil Uji Live Production (`v4.4.5`):** **19/19 PASS (`fail: 0`)** (`API-POS-02` Gemini `200`, `API-POS-03` `gpt-6.2-astra` `200`, `API-POS-04A` `/v1/messages` `gpt-5.5` `200`, `API-POS-04B` `/v1/messages` `claude-sonnet-5-5` degradasi aman `503` dalam `16,27s`, `API-POS-05` Gemini Native `200`, dan metering Supabase presisi). *Catatan eksternal:* ketersediaan model seri Claude tetap bergantung pada saldo pre-otorisasi & pool aktif pada akun master `UPSTREAM_ENGINE_KEY` di `api.tokotokenai.com`.
+3. **Penyeragaman Branding Hukum, Kebersihan `/status` & Ekspor CSV Admin (`v4.5.0`, lokal pra-deploy):**
+   - **Penyeragaman Entitas Resmi ke PT Rejeki Digital Cemerlang:** Mengganti seluruh sisa string `PT JURAGAN TOKEN INDONESIA` / `Juragan Token Indonesia` di [`PaymentModal.tsx`](../src/components/modals/PaymentModal.tsx), [`catalog.ts`](../src/data/catalog.ts), [`StatusClient.tsx`](../src/app/status/StatusClient.tsx), [`receipt-email.ts`](../src/lib/receipt-email.ts), dan endpoint status/diagnostic email.
+   - **Pembersihan Host Gateway di `/status`:** Memperbarui kartu status agar menampilkan Base URL pelanggan (`NEXT_PUBLIC_APP_URL/v1`, bukan host supplier `api.tokotokenai.com`), termasuk protokol `/v1/messages` dan `/v1beta`.
+   - **Ekspor CSV Lengkap di Admin Console ([`AdminDashboardClient.tsx`](../src/app/admin/AdminDashboardClient.tsx)):** Menambahkan tombol **`Unduh CSV`** untuk tabel **API Key Terintegrasi** dan **Akun Gmail Terdaftar** (melengkapi ekspor CSV **Pesanan** & **Audit Log** serta **Toggle Role User/Admin**) dengan proteksi **CSV Formula Injection** di `downloadCsv()`.
+4. **Verifikasi Autentikasi Hibrida: Google OAuth PKCE + 6-Digit Email OTP Pendaftaran (`v4.5.1`, lokal pra-deploy):**
+   - **OTP Pendaftaran Stateless via Gmail SMTP ([`src/app/api/auth/signup/otp/route.ts`](../src/app/api/auth/signup/otp/route.ts), [`src/lib/auth.ts`](../src/lib/auth.ts)):** Pendaftaran manual di `/signup` menggunakan alur 2 langkah dengan kode OTP 6 digit HMAC-SHA256 (`sotp1.<payload>.<sig>`, masa berlaku 10 menit, *cooldown* 45 detik, anti-brute-force 6 percobaan, tanpa mengekspos OTP ke klien di mode produksi) dan email bermerek [`sendSignupOtpEmail()`](../src/lib/receipt-email.ts).
+   - **Kesiapan Google OAuth 1-Klik:** Jalur Direct Google OAuth mendukung alur `response_type=id_token` + `response_mode=form_post` cukup dengan `GOOGLE_OAUTH_CLIENT_ID` (tanpa butuh `GOOGLE_OAUTH_CLIENT_SECRET`) maupun alur `response_type=code` bila `GOOGLE_OAUTH_CLIENT_SECRET` diisi—keduanya menukarkan `id_token` ke Supabase (`grant_type=id_token`) secara server-to-server agar layar pilih akun Google tidak menampilkan domain `*.supabase.co`, dengan fallback otomatis ke Supabase PKCE jika konfigurasi direct tidak aktif.
+
+---
+
+## 18. Pembaruan `v4.6.0` — Standar Animasi Loading (`Skeleton Screen`, `Route Progress Bar` & `Transaction Micro-Spinner`)
+
+Untuk menggantikan teks memuat statis dan memberikan umpan balik visual kelas fintech pada setiap navigasi halaman, proses autentikasi, maupun aksi transaksi finansial:
+
+1. **Skeleton Screen Presisi (`src/components/ui/LoadingPrimitives.tsx` + 8 File `loading.tsx` App Router):**
+   - Animasi *light shimmer* GPU-composited (`#e2e8f0` $\rightarrow$ `rgba(255,255,255,0.65)` $\rightarrow$ `#e2e8f0`, `1.35s`) mencerminkan layout asli 1:1 untuk mencegah *Cumulative Layout Shift* (`CLS < 0.05`) di desktop `1440px` maupun mobile `390px`:
+     | Rute | Komponen Skeleton | Titik Aktif |
+     | :--- | :--- | :--- |
+     | `/login`, `/signup`, `/forgot-password`, `/reset-password` | `AuthPageSkeleton` | `loading.tsx`, `Suspense` fallback, & *redirect transition* pasca-login |
+     | `/dashboard` | `DashboardPageSkeleton` | `loading.tsx`, `Suspense` fallback, & initial fetch portal pengguna |
+     | `/admin` | `AdminPageSkeleton` | `loading.tsx`, `Suspense` fallback, & initial fetch panel admin |
+     | `/docs` | `DocsPageSkeleton` | `loading.tsx` saat transisi halaman dokumentasi |
+     | `/status` | `StatusPageSkeleton` | `loading.tsx` & `StatusClient` initial telemetry fetch |
+2. **Global Top Route Progress Bar (`NavigationProgressBar.tsx`):**
+   - Bilah progres tipis `2.5px` (`#1d63dc` $\rightarrow$ `#38bdf8`) terpasang di `RootLayout`, otomatis aktif saat pengguna mengklik tautan navigasi internal antar halaman serta selesai halus begitu rute baru terhidrasi, ditambah transisi konten `.jt-page-enter` (`180ms`).
+3. **Micro-Spinner Terpadu pada Tombol Transaksi & Autentikasi (`<MicroSpinner />`):**
+   - Spinner ringan `14px`–`16px` yang mewarisi warna teks tombol (`currentColor`) dipasangkan bersama status `disabled` dan `aria-busy="true"` untuk mencegah *double-submit*:
+     - **Autentikasi:** `Sign In`, `Sign In / Sign Up dengan Google`, `Kirim Kode OTP`, `Verifikasi OTP & Buat Akun`, `Kirim Ulang OTP`, `Kirim Tautan Reset`, `Simpan Kata Sandi Baru`.
+     - **Portal Pelanggan (`/dashboard` & `PaymentModal`):** `Kirim Pesanan ke Admin`, `Kirim Bukti ke Admin`, `Konfirmasi Rotate / Revoke Key`, `Simpan Profil`, `Ubah Kata Sandi`, `Sudah Disimpan`, `Keluar`, dan tombol bayar/verifikasi `PaymentModal`.
+     - **Admin Console (`/admin`):** `Setujui` (Ringkasan, Tabel Pesanan, Slide-Over Drawer), `Simpan Bukti & Catatan`, `Buat Pesanan Manual`, `Terbitkan Key`, `Simpan Saldo`, `Simpan IP Whitelist`, `Jadikan Admin / User`, `Keluar`.
+4. **Kepatuhan Aksesibilitas:** Seluruh *skeleton* membawa `role="status"` + `aria-live="polite"`, dan seluruh animasi *shimmer* maupun *slide* otomatis nonaktif di `@media (prefers-reduced-motion: reduce)`.
+5. **Hasil Verifikasi Lokal Final `v4.6.0` (7 Desember 2026):**
+   - `tsc --noEmit` (`0` error), `eslint` seluruh file modifikasi/baru (`0` error/warning), dan `npm run build` (`43/43` rute App Router) lulus penuh.
+   - `scripts/security-audit.cjs` (`0` secret bocor pada HTML awal & `24` client JS chunks) dan `scripts/test-errors.cjs` (**`13/13` PASS**) terverifikasi terhadap server lokal tersambung Supabase.
+   - Inspeksi visual Chrome Desktop (`1440×900`) & Mobile (`390×844`) pada `/`, `/login`, `/signup`, `/docs`, `/status` lulus (**`10/10` PASS**, `0` console error, `0` horizontal overflow), teks catatan hijau OTP di tombol Google telah dibersihkan, dan Direct Google OAuth (`id_token + form_post`) menampilkan **`Lanjutkan ke Juragan Token`** tanpa link `*.supabase.co`.
+
+---
+
+## 19. Struktur Folder Proyek (`v4.6.0`)
+
+```text
+juragan-token-web/
+├── .env.example                                  # Template variabel environment produksi & lokal
+├── AGENTS.md                                     # Aturan kerja agen & referensi Next.js 16
+├── DESIGN.md                                     # Panduan tipografi, warna & gaya desain UI
+├── eslint.config.mjs                             # Konfigurasi ESLint
+├── netlify.toml                                  # Konfigurasi build & plugin Netlify Next.js
+├── next.config.ts                                # Rewrite /v1, /v1beta & header keamanan (CSP, HSTS)
+├── package.json                                  # Dependensi Next.js 16.4.6, React 19, TypeScript
+├── tsconfig.json                                 # Konfigurasi path alias (@/* -> src/*)
+│
+├── docs/                                         # Dokumentasi produk & rekayasa
+│   ├── PRD_JURAGAN_TOKEN.md                      # Dokumen Spesifikasi Produk utama (Living PRD)
+│   ├── ARCHITECTURE.md                           # Ringkasan arsitektur gateway & database
+│   ├── DEV_HANDOVER.md                           # Panduan serah terima tim developer & kredensial
+│   ├── DOKUMENTASI_PERUBAHAN_DAN_PANDUAN_E2E.md  # Catatan rilis historis & skenario uji E2E
+│   └── audits/                                   # Catatan audit keamanan & kualitas terdahulu
+│
+├── public/
+│   ├── assets/
+│   │   ├── AI-Logo/                              # Ikon resmi 10+ provider LLM
+│   │   ├── email/                                # Aset visual template email transaksional
+│   │   └── payment-logos/                        # Logo bank, e-wallet & QRIS
+│   └── images/                                   # Logo utama, badge mark & gambar pratinjau QRIS/bukti
+│
+├── scripts/
+│   ├── security-audit.cjs                        # Audit kebocoran secret di HTML & client JS chunks
+│   ├── test-errors.cjs                           # Suite pengujian negatif & keamanan endpoint (13 kasus)
+│   └── make-badge.cjs                            # Utilitas pembentuk aset badge lokal
+│
+├── src/
+│   ├── proxy.ts                                  # Optimistic guard cookie sesi pada /dashboard & /admin
+│   ├── data/                                     # Katalog 50+ model AI, paket kredit IDR & tarif
+│   ├── types/                                    # Definisi tipe TypeScript katalog & model
+│   ├── lib/                                      # Logika inti server: auth, gateway, orders, keys, email SMTP, Supabase RPC
+│   │   ├── auth.ts                               # Supabase JWT/JWKS, local-dev fallback, OTP HMAC, Direct OAuth
+│   │   ├── gateway.ts                            # Routing OpenAI/Anthropic/Gemini, alias model, fallback & sanitizer
+│   │   ├── keys.ts                               # Hashing SHA-256, rate-limiter, concurrency lock & IP whitelist
+│   │   ├── orders.ts                             # Siklus order, idempotency & pembuatan API Key atomik
+│   │   ├── admin-service.ts                      # Layanan dashboard admin, audit log & validasi bukti SS
+│   │   ├── payment-gateway.ts                    # Abstraksi gateway pembayaran & signature webhook
+│   │   ├── receipt-email.ts                      # Template email HTML bukti transaksi, OTP & reset password
+│   │   ├── supabase-server.ts                    # Verifikasi JWT JWKS & klien @supabase/server
+│   │   ├── supabase-sync.ts                      # Integrasi REST/RPC atomik Supabase & fallback store lokal
+│   │   ├── site-config.ts & store.ts             # Konfigurasi fitur UI & state fallback lokal JSON
+│   │
+│   ├── components/                               # Komponen UI modular
+│   │   ├── auth/                                 # AuthCard, ForgotPasswordCard, ResetPasswordCard
+│   │   ├── landing/                              # Komponen beranda (HeroOrbit, GatewayFlow, Showcase, WhyChooseUs, PreFooterCta)
+│   │   ├── modals/                               # PaymentModal, ModelDetailModal, TokenBalanceModal, CurrencyRateModal
+│   │   ├── portal/                               # InvoiceDocument, KeyQuickStartWorkbench, ProofUploadDropzone
+│   │   ├── sections/                             # SavingsCalculator, SetupGuides
+│   │   └── ui/                                   # LoadingPrimitives (Skeleton & MicroSpinner), NavigationProgressBar, Icon, ProviderLogo
+│   │
+│   └── app/                                      # Next.js 16 App Router (Halaman, Loading Boundaries & API)
+│       ├── layout.tsx, globals.css               # Root layout, NavigationProgressBar & keyframe animasi global
+│       ├── page.tsx, landing.css, portal.css     # Landing page 8-blok & stylesheet portal
+│       ├── error.tsx, not-found.tsx              # Error boundary & halaman 404
+│       ├── robots.ts, sitemap.ts                 # SEO robots.txt & sitemap.xml dinamis
+│       ├── login/, signup/                       # Autentikasi & OTP 6 digit (+ loading.tsx)
+│       ├── forgot-password/, reset-password/     # Pemulihan kata sandi (+ loading.tsx)
+│       ├── dashboard/, admin/                    # Portal Pelanggan & Konsol Admin (+ loading.tsx)
+│       ├── docs/, status/                        # Workbench Integrasi & Telemetri Sistem (+ loading.tsx)
+│       ├── privacy/, terms/                      # Dokumen hukum PT Rejeki Digital Cemerlang
+│       ├── components/                           # Shim re-export kompatibilitas ke @/components/*
+│       └── api/                                  # Route Handlers REST & Gateway AI
+│           ├── auth/{callback,forgot-password,google,login,logout,me,refresh,reset-password,signup,signup/otp}/
+│           ├── admin/{keys,keys/[hash],orders,orders/[id],overview,users}/
+│           ├── user/{dashboard,keys,profile}/
+│           ├── orders/{route.ts,[id]/route.ts,[id]/confirm/route.ts}
+│           ├── keys/check/, models/sync/, supabase/status/, test-email/, webhooks/payment/
+│           ├── v1/{chat/completions,messages,models}/
+│           └── v1beta/models/[...slug]/
+│
+└── supabase/                                     # Skema PostgreSQL, RLS & Stored Procedure Atomik
+    ├── setup_all.sql                             # Bundel SQL lengkap siap tempel di Supabase SQL Editor
+    ├── seed.sql                                  # Data awal opsional pengujian
+    └── migrations/                               # 8 berkas migrasi inkremental (20261102 – 20261202)
+```
 

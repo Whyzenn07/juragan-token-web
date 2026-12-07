@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "crypto";
+import { createHash, createHmac, randomBytes, randomInt, randomUUID, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import type { NextResponse } from "next/server";
 import { mutate, query, type AdminAuditLog, type LocalUserAccount, type UserProfile, type UserRole } from "./store";
@@ -9,6 +9,20 @@ export const SESSION_COOKIE = "jt_session";
 export const REFRESH_COOKIE = "jt_refresh";
 export const OAUTH_VERIFIER_COOKIE = "jt_oauth_verifier";
 export const OAUTH_NEXT_COOKIE = "jt_oauth_next";
+export const OAUTH_STATE_COOKIE = "jt_oauth_state";
+export const OAUTH_NONCE_COOKIE = "jt_oauth_nonce";
+
+export function getDirectGoogleOAuthConfig() {
+  const clientId = (process.env.GOOGLE_OAUTH_CLIENT_ID || "").trim();
+  const clientSecret = (process.env.GOOGLE_OAUTH_CLIENT_SECRET || "").trim();
+  return {
+    clientId,
+    clientSecret,
+    isCodeFlowConfigured: Boolean(clientId && clientSecret),
+    isIdTokenFlowConfigured: Boolean(clientId),
+    isConfigured: Boolean(clientId),
+  };
+}
 
 const IS_PROD = process.env.NODE_ENV === "production";
 const SESSION_MAX_AGE = 60 * 60 * 24 * 7; // 7 hari
@@ -857,4 +871,212 @@ export async function applyPasswordReset(
   return updated
     ? { ok: true }
     : { ok: false, error: "Akun tidak ditemukan untuk diperbarui." };
+}
+
+export const SIGNUP_OTP_TTL_MS = 10 * 60_000;
+
+export function isSignupOtpRequired(): boolean {
+  const override = (process.env.REQUIRE_SIGNUP_OTP || "").trim().toLowerCase();
+  if (override === "false") return false;
+  if (override === "true") return true;
+
+  const gmailUser = (process.env.GMAIL_USER || "").trim();
+  const gmailPass = (process.env.GMAIL_APP_PASSWORD || "").trim();
+  const hasSmtp = Boolean(
+    gmailUser && gmailPass && !gmailPass.includes("xxxx") && gmailUser.includes("@")
+  );
+  const hardened = (process.env.PRODUCTION_HARDENED || "").trim().toLowerCase() === "true";
+
+  return hasSmtp || hardened;
+}
+
+export function createSignupOtpChallenge(
+  email: string,
+  ttlMs: number = SIGNUP_OTP_TTL_MS
+): { code: string; otpToken: string; expiresAt: number } {
+  const normalizedEmail = email.trim().toLowerCase();
+  const code = String(randomInt(100_000, 1_000_000));
+  const salt = randomBytes(12).toString("base64url");
+  const expiresAt = Date.now() + ttlMs;
+  const secret = getPasswordResetSecret();
+
+  const codeHash = createHmac("sha256", secret)
+    .update(`sotp:${normalizedEmail}:${salt}:${code}`)
+    .digest("base64url");
+
+  const payload = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      email: normalizedEmail,
+      salt,
+      codeHash,
+      exp: expiresAt,
+    }),
+    "utf8"
+  ).toString("base64url");
+
+  const sig = createHmac("sha256", secret).update(payload).digest("base64url");
+  return {
+    code,
+    otpToken: `sotp1.${payload}.${sig}`,
+    expiresAt,
+  };
+}
+
+export function verifySignupOtpChallenge(input: {
+  email: string;
+  code: string;
+  otpToken: string;
+}): { ok: true } | { ok: false; error: string } {
+  const cleanToken = (input.otpToken || "").trim();
+  const cleanCode = (input.code || "").trim();
+  const normalizedEmail = (input.email || "").trim().toLowerCase();
+
+  if (!cleanToken.startsWith("sotp1.")) {
+    return {
+      ok: false,
+      error: "Sesi OTP tidak valid. Silakan kirim ulang kode OTP ke email Anda.",
+    };
+  }
+  const parts = cleanToken.split(".");
+  if (parts.length !== 3) {
+    return {
+      ok: false,
+      error: "Sesi OTP tidak valid. Silakan kirim ulang kode OTP ke email Anda.",
+    };
+  }
+  const [, payload, sig] = parts;
+  if (!payload || !sig) {
+    return {
+      ok: false,
+      error: "Sesi OTP tidak valid. Silakan kirim ulang kode OTP ke email Anda.",
+    };
+  }
+
+  const secret = getPasswordResetSecret();
+  const expectedSig = createHmac("sha256", secret).update(payload).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+    return {
+      ok: false,
+      error: "Token verifikasi OTP tidak sah. Silakan kirim ulang kode OTP baru.",
+    };
+  }
+
+  let parsed: {
+    v?: number;
+    email?: string;
+    salt?: string;
+    codeHash?: string;
+    exp?: number;
+  };
+  try {
+    parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+  } catch {
+    return {
+      ok: false,
+      error: "Token verifikasi OTP rusak. Silakan kirim ulang kode OTP baru.",
+    };
+  }
+
+  if (!parsed.exp || parsed.exp < Date.now()) {
+    return {
+      ok: false,
+      error: "Kode OTP telah kedaluwarsa. Silakan kirim ulang kode OTP baru.",
+    };
+  }
+  if (!parsed.email || parsed.email !== normalizedEmail) {
+    return {
+      ok: false,
+      error: "Kode OTP tidak cocok dengan alamat email ini.",
+    };
+  }
+  if (!/^\d{6}$/.test(cleanCode)) {
+    return {
+      ok: false,
+      error: "Kode OTP 6 digit tidak valid. Periksa kembali kotak masuk email Anda.",
+    };
+  }
+
+  const computedHash = createHmac("sha256", secret)
+    .update(`sotp:${normalizedEmail}:${parsed.salt || ""}:${cleanCode}`)
+    .digest("base64url");
+  const actualBuf = Buffer.from(computedHash);
+  const expectedHashBuf = Buffer.from(parsed.codeHash || "");
+  if (actualBuf.length !== expectedHashBuf.length || !timingSafeEqual(actualBuf, expectedHashBuf)) {
+    return {
+      ok: false,
+      error: "Kode OTP 6 digit tidak valid. Periksa kembali kotak masuk email Anda.",
+    };
+  }
+
+  return { ok: true };
+}
+
+/**
+ * Buat token state HMAC-SHA256 bertanda tangan untuk Direct Google OAuth (`response_type=id_token`).
+ * Menghindari kebocoran nonce atau redirect path di parameter URL tanpa bergantung pada client_secret.
+ */
+export function createDirectOAuthStateToken(rawNonce: string, nextPath: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      nonce: rawNonce,
+      next: isValidNextPath(nextPath),
+      exp: Date.now() + 10 * 60 * 1000,
+    }),
+    "utf8"
+  ).toString("base64url");
+
+  const sig = createHmac("sha256", getPasswordResetSecret()).update(payload).digest("base64url");
+  return `gstate1.${payload}.${sig}`;
+}
+
+/**
+ * Verifikasi integritas dan masa berlaku token state Direct Google OAuth (`gstate1.<payload>.<sig>`).
+ */
+export function verifyDirectOAuthStateToken(
+  token: string
+): { ok: true; nonce: string; next: string } | { ok: false } {
+  const clean = (token || "").trim();
+  if (!clean.startsWith("gstate1.")) return { ok: false };
+  const parts = clean.split(".");
+  if (parts.length !== 3) return { ok: false };
+  const [, payload, sig] = parts;
+  if (!payload || !sig) return { ok: false };
+
+  const expectedSig = createHmac("sha256", getPasswordResetSecret())
+    .update(payload)
+    .digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) {
+    return { ok: false };
+  }
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
+      v?: number;
+      nonce?: unknown;
+      next?: unknown;
+      exp?: unknown;
+    };
+    if (
+      parsed.v !== 1 ||
+      typeof parsed.exp !== "number" ||
+      parsed.exp <= Date.now() ||
+      typeof parsed.nonce !== "string" ||
+      parsed.nonce.length < 16
+    ) {
+      return { ok: false };
+    }
+    return {
+      ok: true,
+      nonce: parsed.nonce,
+      next: isValidNextPath(typeof parsed.next === "string" ? parsed.next : "/"),
+    };
+  } catch {
+    return { ok: false };
+  }
 }

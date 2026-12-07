@@ -10419,3 +10419,267 @@ footer {
   .floating-wa-icon { width: 26px; height: 26px; }
   .floating-wa-label { display: none; }
 }
+
+/* ==========================================================================
+   v4.6.0 Loading UX: Top Progress Bar, Micro-Spinner, Shimmer Skeleton Screens
+   ========================================================================== */
+
+.jt-nav-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2.5px;
+  z-index: 9999;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.22s ease;
+}
+
+.jt-nav-progress.is-visible {
+  opacity: 1;
+}
+
+.jt-nav-progress-bar {
+  height: 100%;
+  background: linear-gradient(90deg, #1d63dc 0%, #38bdf8 100%);
+  box-shadow: 0 0 8px rgba(29, 99, 220, 0.45);
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: width;
+}
+
+.jt-micro-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  flex-shrink: 0;
+  animation: jt-micro-spin 0.7s linear infinite;
+  will-change: transform;
+}
+
+.jt-micro-spinner.is-xs {
+  width: 12px;
+  height: 12px;
+  border-width: 1.75px;
+}
+
+.jt-micro-spinner.is-md {
+  width: 16px;
+  height: 16px;
+  border-width: 2.2px;
+}
+
+@keyframes jt-micro-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.jt-skel {
+  position: relative;
+  overflow: hidden;
+  background: #e2e8f0;
+  border-radius: 8px;
+}
+
+.jt-skel::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  animation: jt-shimmer 1.35s ease-in-out infinite;
+  will-change: transform;
+}
+
+@keyframes jt-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.jt-page-enter {
+  animation: jt-page-enter 180ms ease-out both;
+}
+
+@keyframes jt-page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Skeleton Layout Primitives (Anti-CLS 1440px & Mobile 390px) */
+.jt-skel-shell {
+  min-height: 100vh;
+  background: #f8fafc;
+  width: 100%;
+  overflow-x: hidden;
+}
+
+.jt-skel-auth-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+  background: #f8fafc;
+  gap: 14px;
+}
+
+.jt-skel-auth-card {
+  width: 100%;
+  max-width: 430px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  padding: 28px 26px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jt-skel-dash-nav {
+  position: sticky;
+  top: 0;
+  height: 62px;
+  background: #ffffff;
+  border-bottom: 1px solid #e2e8f0;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.jt-skel-dash-main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.jt-skel-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.jt-skel-card {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.jt-skel-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.jt-skel-row-gap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jt-skel-admin-shell {
+  min-height: 100vh;
+  display: flex;
+  background: #f8fafc;
+}
+
+.jt-skel-admin-sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  background: #ffffff;
+  border-right: 1px solid #e2e8f0;
+  padding: 20px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jt-skel-admin-main {
+  flex: 1;
+  min-width: 0;
+  padding: 26px 28px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.jt-skel-status-wrap,
+.jt-skel-docs-wrap {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 20px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+@media (max-width: 900px) {
+  .jt-skel-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jt-skel-admin-shell {
+    flex-direction: column;
+  }
+  .jt-skel-admin-sidebar {
+    width: 100%;
+    border-right: 0;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  .jt-skel-admin-main {
+    padding: 18px 16px 48px;
+  }
+}
+
+@media (max-width: 540px) {
+  .jt-skel-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+  .jt-skel-dash-nav {
+    padding: 0 14px;
+  }
+  .jt-skel-dash-main {
+    padding: 18px 14px 48px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jt-skel::after {
+    animation: none;
+  }
+  .jt-page-enter {
+    animation: none;
+  }
+  .jt-micro-spinner {
+    animation-duration: 1.4s;
+  }
+  .jt-nav-progress-bar {
+    transition: none;
+  }
+}

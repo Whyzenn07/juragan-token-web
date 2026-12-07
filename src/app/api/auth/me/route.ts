@@ -3,6 +3,7 @@ import {
   getServerSession,
   getSupabaseAuthConfig,
   isLocalDevAuthEnabled,
+  isSignupOtpRequired,
   isSupabaseGoogleOAuthEnabled,
 } from "@/lib/auth";
 
@@ -23,6 +24,7 @@ export async function GET() {
           ? "local-dev"
           : "unconfigured"),
       googleOAuthEnabled,
+      signupOtpRequired: isSignupOtpRequired(),
     },
     {
       headers: {

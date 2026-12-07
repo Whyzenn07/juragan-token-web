@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { StatusPageSkeleton } from "@/components/ui/LoadingPrimitives";
 
 type HealthState = {
   loading: boolean;
@@ -109,10 +110,15 @@ export function StatusClient() {
     };
   }, [checkLiveStatus]);
 
+  const publicGatewayHost = (process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+
   const services = [
     {
-      name: "Universal AI Gateway (/v1/chat/completions)",
-      desc: "Proxy inferensi multi-AI kompatibel OpenAI dengan SSE streaming",
+      name: "Universal AI Gateway (/v1/chat/completions, /v1/messages, /v1beta)",
+      desc: "Proxy inferensi multi-AI kompatibel OpenAI, Anthropic & Gemini Native dengan SSE streaming",
       status: "operational",
       statusText: "Operasional Normal",
       latency: `${health.latencyMs}ms`,
@@ -125,7 +131,7 @@ export function StatusClient() {
       latency: "18ms",
     },
     {
-      name: "Frontier Models Engine (https://api.tokotokenai.com/v1)",
+      name: "Frontier Models Central Engine (Claude, GPT, DeepSeek)",
       desc: health.upstreamEngine.hasEngineMasterKey
         ? "Pass-through upstream engine terhubung dengan Master Key produksi"
         : "Adapter siap (Plug-and-Play) — Menunggu UPSTREAM_ENGINE_KEY dari Tim Developer",
@@ -163,15 +169,19 @@ export function StatusClient() {
     },
     {
       name: "Layanan Pengiriman Bukti Bayar (Gmail SMTP)",
-      desc: "Pengiriman invoice HTML resmi dan kredensial API Key (Juragan Token Indonesia)",
+      desc: "Pengiriman invoice HTML resmi dan kredensial API Key (PT Rejeki Digital Cemerlang)",
       status: "operational",
       statusText: health.emailConfigured ? "SMTP Aktif & Terverifikasi" : "Mode Simulasi",
       latency: "Siap Kirim",
     },
   ];
 
+  if (health.loading) {
+    return <StatusPageSkeleton />;
+  }
+
   return (
-    <main className="status-content-main">
+    <main className="status-content-main jt-page-enter">
       {/* Banner Utama Status */}
       <section className="status-hero-banner">
         <div className="status-indicator-pulse">
@@ -197,7 +207,7 @@ export function StatusClient() {
           <div className="stat-card">
             <span className="stat-label">STATUS GATEWAY</span>
             <strong className="stat-val" style={{ color: "#16a34a" }}>ONLINE</strong>
-            <span className="stat-sub">Base URL: api.tokotokenai.com</span>
+            <span className="stat-sub">Base URL: {publicGatewayHost}/v1</span>
           </div>
           <div className="stat-card">
             <span className="stat-label">PEMBARUAN TERAKHIR</span>

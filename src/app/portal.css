@@ -144,6 +144,45 @@
   box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
 }
 
+.jt-otp-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 9px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  font-size: 12px;
+  color: #475569;
+}
+
+.jt-otp-banner strong {
+  color: #0f172a;
+  font-size: 13px;
+  word-break: break-all;
+}
+
+.jt-otp-input {
+  text-align: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 22px;
+  font-weight: 750;
+  letter-spacing: 0.45em;
+  padding: 11px 12px;
+}
+
+.jt-otp-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.jt-otp-actions .jt-btn-secondary-clean {
+  flex: 1;
+}
+
 .jt-auth-divider {
   display: flex;
   align-items: center;

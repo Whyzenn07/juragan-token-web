@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import "../portal.css";
 import { ResetPasswordCard } from "@/components/auth/ResetPasswordCard";
+import { AuthPageSkeleton } from "@/components/ui/LoadingPrimitives";
 
 export const metadata: Metadata = {
   title: "Reset Kata Sandi — Juragantoken",
@@ -11,7 +12,7 @@ export const metadata: Metadata = {
 export default function ResetPasswordPage() {
   return (
     <div className="jt-portal-body">
-      <Suspense fallback={<div className="jt-auth-shell">Memuat halaman reset kata sandi...</div>}>
+      <Suspense fallback={<AuthPageSkeleton compact />}>
         <ResetPasswordCard />
       </Suspense>
     </div>

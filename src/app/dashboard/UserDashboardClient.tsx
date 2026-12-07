@@ -8,6 +8,7 @@ import { GATEWAY_BASE_URL, GATEWAY_ORIGIN, modelsCatalog } from "@/data/catalog"
 import { ProofUploadDropzone } from "@/components/portal/ProofUploadDropzone";
 import { InvoiceDocument } from "@/components/portal/InvoiceDocument";
 import { KeyQuickStartWorkbench } from "@/components/portal/KeyQuickStartWorkbench";
+import { DashboardPageSkeleton, MicroSpinner } from "@/components/ui/LoadingPrimitives";
 
 const POPULAR_MODEL_IDS = [
   "claude-fable-5-2",
@@ -802,7 +803,7 @@ export function UserDashboardClient() {
   };
 
   if (loading || !data) {
-    return <div className="jt-auth-shell">Memuat Portal Akun Anda...</div>;
+    return <DashboardPageSkeleton />;
   }
 
   const userInitials = getUserInitials(data.user.fullName);
@@ -915,12 +916,17 @@ export function UserDashboardClient() {
               className="usr-logout-btn"
               onClick={handleLogout}
               disabled={loggingOut}
+              aria-busy={loggingOut}
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-                <polyline points="16 17 21 12 16 7" />
-                <line x1="21" y1="12" x2="9" y2="12" />
-              </svg>
+              {loggingOut ? (
+                <MicroSpinner size="xs" />
+              ) : (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                  <polyline points="16 17 21 12 16 7" />
+                  <line x1="21" y1="12" x2="9" y2="12" />
+                </svg>
+              )}
               <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
             </button>
             <button
@@ -1010,14 +1016,16 @@ export function UserDashboardClient() {
               className="usr-drawer-item is-danger"
               onClick={handleLogout}
               disabled={loggingOut}
+              aria-busy={loggingOut}
             >
+              {loggingOut && <MicroSpinner size="xs" />}
               <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
             </button>
           </div>
         )}
       </div>
 
-      <main className="jt-user-container">
+      <main className="jt-user-container jt-page-enter">
         {toast && (
           <div className={`jt-alert ${toast.type}`} role="status">
             {toast.text}
@@ -1145,11 +1153,15 @@ export function UserDashboardClient() {
                     type="button"
                     className="jt-btn-primary-solid"
                     disabled={dismissingOrderId === ord.id}
+                    aria-busy={dismissingOrderId === ord.id}
                     onClick={() => void handleDismissReveal(ord.id)}
                   >
-                    {dismissingOrderId === ord.id
-                      ? "Menyimpan konfirmasi..."
-                      : "Saya Sudah Simpan API Key Ini ✓"}
+                    {dismissingOrderId === ord.id && <MicroSpinner />}
+                    <span>
+                      {dismissingOrderId === ord.id
+                        ? "Menyimpan konfirmasi..."
+                        : "Saya Sudah Simpan API Key Ini ✓"}
+                    </span>
                   </button>
                 </div>
               </section>
@@ -1543,8 +1555,10 @@ export function UserDashboardClient() {
                 type="submit"
                 className="jt-btn-primary-solid"
                 disabled={savingProfile}
+                aria-busy={savingProfile}
               >
-                {savingProfile ? "Menyimpan..." : "Simpan Nama Profil"}
+                {savingProfile && <MicroSpinner />}
+                <span>{savingProfile ? "Menyimpan..." : "Simpan Nama Profil"}</span>
               </button>
             </form>
 
@@ -1602,8 +1616,10 @@ export function UserDashboardClient() {
                 type="submit"
                 className="jt-btn-secondary-clean"
                 disabled={savingPassword}
+                aria-busy={savingPassword}
               >
-                {savingPassword ? "Memperbarui..." : "Perbarui Kata Sandi"}
+                {savingPassword && <MicroSpinner size="xs" />}
+                <span>{savingPassword ? "Memperbarui..." : "Perbarui Kata Sandi"}</span>
               </button>
             </form>
           </div>
@@ -1884,8 +1900,10 @@ export function UserDashboardClient() {
                   type="submit"
                   className="jt-btn-primary-solid"
                   disabled={submitting}
+                  aria-busy={submitting}
                 >
-                  {submitting ? "Mengirim..." : "Kirim Pesanan ke Admin"}
+                  {submitting && <MicroSpinner />}
+                  <span>{submitting ? "Mengirim..." : "Kirim Pesanan ke Admin"}</span>
                 </button>
               </div>
             </form>
@@ -2003,8 +2021,10 @@ export function UserDashboardClient() {
                     type="submit"
                     className="jt-btn-primary-solid"
                     disabled={savingProof || !modalProofUrl}
+                    aria-busy={savingProof}
                   >
-                    {savingProof ? "Mengirim..." : "Kirim Bukti ke Admin"}
+                    {savingProof && <MicroSpinner />}
+                    <span>{savingProof ? "Mengirim..." : "Kirim Bukti ke Admin"}</span>
                   </button>
                 </div>
               </form>
@@ -2126,12 +2146,16 @@ export function UserDashboardClient() {
                 }
                 onClick={() => void handleExecuteKeyAction()}
                 disabled={keyActionLoading}
+                aria-busy={keyActionLoading}
               >
-                {keyActionLoading
-                  ? "Memproses..."
-                  : keyActionConfirm.action === "rotate"
-                  ? "Ya, Rotasi & Terbitkan Key Baru"
-                  : "Ya, Cabut Key Permanen"}
+                {keyActionLoading && <MicroSpinner />}
+                <span>
+                  {keyActionLoading
+                    ? "Memproses..."
+                    : keyActionConfirm.action === "rotate"
+                    ? "Ya, Rotasi & Terbitkan Key Baru"
+                    : "Ya, Cabut Key Permanen"}
+                </span>
               </button>
             </div>
           </div>

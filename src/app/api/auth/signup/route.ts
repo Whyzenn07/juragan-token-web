@@ -7,9 +7,11 @@ import {
   hashPassword,
   isAdminEmail,
   isLocalDevAuthEnabled,
+  isSignupOtpRequired,
   setSessionCookies,
   signLocalSessionToken,
   upsertSupabaseProfile,
+  verifySignupOtpChallenge,
 } from "@/lib/auth";
 import { rateLimited } from "@/lib/keys";
 import { mutate } from "@/lib/store";
@@ -29,10 +31,14 @@ export async function POST(req: NextRequest) {
     fullName?: string;
     email?: string;
     password?: string;
+    otpCode?: string;
+    otpToken?: string;
   };
   const fullName = (body.fullName ?? "").trim().slice(0, 80);
   const email = (body.email ?? "").trim().toLowerCase().slice(0, 120);
   const password = body.password ?? "";
+  const otpCode = (body.otpCode ?? "").trim();
+  const otpToken = (body.otpToken ?? "").trim();
 
   if (fullName.length < 2) {
     return NextResponse.json({ success: false, error: "Nama lengkap minimal 2 karakter." }, { status: 400 });
@@ -45,6 +51,43 @@ export async function POST(req: NextRequest) {
       { success: false, error: "Kata sandi minimal 8 karakter untuk keamanan akun Anda." },
       { status: 400 }
     );
+  }
+
+  const otpRequired = isSignupOtpRequired();
+  if (otpRequired || otpToken || otpCode) {
+    if (rateLimited(`auth-signup-otp-verify:${email}`, 6, 10 * 60_000)) {
+      return NextResponse.json(
+        {
+          success: false,
+          requiresOtp: true,
+          error: "Terlalu banyak percobaan kode OTP yang salah. Kirim ulang OTP atau tunggu 10 menit.",
+        },
+        { status: 429 }
+      );
+    }
+
+    if (!otpCode || !otpToken) {
+      return NextResponse.json(
+        {
+          success: false,
+          requiresOtp: true,
+          error: "Masukkan kode OTP 6 digit yang telah dikirim ke email Anda.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const verified = verifySignupOtpChallenge({ email, code: otpCode, otpToken });
+    if (!verified.ok) {
+      return NextResponse.json(
+        {
+          success: false,
+          requiresOtp: true,
+          error: verified.error,
+        },
+        { status: 400 }
+      );
+    }
   }
 
   const supa = getSupabaseAuthConfig();

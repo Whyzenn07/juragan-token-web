@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import "../portal.css";
 import "./admin.css";
 import { AdminDashboardClient } from "./AdminDashboardClient";
+import { AdminPageSkeleton } from "@/components/ui/LoadingPrimitives";
 
 export const metadata: Metadata = {
   title: "Admin Panel — Manajemen Pesanan & API Key | Juragantoken",
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 export default function AdminPage() {
   return (
     <div className="jt-portal-body">
-      <Suspense fallback={<div className="jt-auth-shell">Memuat Panel Admin...</div>}>
+      <Suspense fallback={<AdminPageSkeleton />}>
         <AdminDashboardClient />
       </Suspense>
     </div>

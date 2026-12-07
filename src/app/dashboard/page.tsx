@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import "../portal.css";
 import { UserDashboardClient } from "./UserDashboardClient";
+import { DashboardPageSkeleton } from "@/components/ui/LoadingPrimitives";
 
 export const metadata: Metadata = {
   title: "Portal Pengguna — API Key & Pesanan | Juragantoken",
@@ -12,7 +13,7 @@ export const metadata: Metadata = {
 export default function DashboardPage() {
   return (
     <div className="jt-portal-body">
-      <Suspense fallback={<div className="jt-auth-shell">Memuat Portal Pengguna...</div>}>
+      <Suspense fallback={<DashboardPageSkeleton />}>
         <UserDashboardClient />
       </Suspense>
     </div>

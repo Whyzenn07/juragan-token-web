@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { MicroSpinner } from "@/components/ui/LoadingPrimitives";
 
 export function ResetPasswordCard() {
   const searchParams = useSearchParams();
@@ -62,7 +63,7 @@ export function ResetPasswordCard() {
 
   return (
     <div className="jt-auth-shell">
-      <div className="jt-auth-card">
+      <div className="jt-auth-card jt-page-enter">
         <div className="jt-auth-brand">
           <Link href="/" className="jt-brand-inline">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -144,8 +145,10 @@ export function ResetPasswordCard() {
               type="submit"
               className="jt-btn-primary-solid full"
               disabled={!token || loading}
+              aria-busy={loading}
             >
-              {loading ? "Menyimpan Kata Sandi..." : "Simpan Kata Sandi Baru"}
+              {loading && <MicroSpinner />}
+              <span>{loading ? "Menyimpan Kata Sandi..." : "Simpan Kata Sandi Baru"}</span>
             </button>
           </form>
         )}

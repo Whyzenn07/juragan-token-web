@@ -15,6 +15,7 @@ import { Dialog } from "./Dialog";
 import { Icon, BrandMark } from "@/components/ui/Icon";
 import { ProviderLogo } from "@/components/ui/ProviderLogo";
 import { PaymentSuccessMark } from "@/components/ui/PaymentSuccessMark";
+import { MicroSpinner } from "@/components/ui/LoadingPrimitives";
 
 export type PaymentModalProps = {
   open: boolean;
@@ -2276,11 +2277,16 @@ Mohon dibantu konfirmasi ya!`;
                 type="submit"
                 className="csb-btn-bayar"
                 disabled={isSubmitting}
+                aria-busy={isSubmitting}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
+                {isSubmitting ? (
+                  <MicroSpinner />
+                ) : (
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                  </svg>
+                )}
                 <span>{isSubmitting ? "Menyiapkan..." : `Bayar ${formatIdr(totalPrice)}`}</span>
               </button>
             </div>
@@ -2391,7 +2397,7 @@ Mohon dibantu konfirmasi ya!`;
                   STANDAR PEMBAYARAN NASIONAL
                 </span>
                 <h4 style={{ margin: "4px 0 2px", fontSize: "15px", fontWeight: 850, color: "#0f172a" }}>
-                  PT JURAGAN TOKEN INDONESIA
+                  PT REJEKI DIGITAL CEMERLANG
                 </h4>
                 <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", background: "#f1f5f9", padding: "3px 10px", borderRadius: "6px", marginTop: "4px" }}>
                   <span style={{ fontSize: "11px", fontFamily: "monospace", fontWeight: 650, color: "#475569" }}>
@@ -2427,7 +2433,7 @@ Mohon dibantu konfirmasi ya!`;
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={gatewayQrUrl || "/images/qris-code.png"}
-                    alt="QRIS Code PT Juragan Token Indonesia"
+                    alt="QRIS Code PT Rejeki Digital Cemerlang"
                     style={{ width: "210px", height: "210px", objectFit: "contain", display: "block" }}
                     onError={(e) => {
                       if (!e.currentTarget.src.endsWith("/images/qris-code.png")) {
@@ -2652,7 +2658,7 @@ Mohon dibantu konfirmasi ya!`;
                   </button>
                 </div>
                 <span style={{ display: "block", fontSize: "11.5px", color: "#64748b", marginTop: "6px" }}>
-                  Atas Nama: <strong style={{ color: "#0f172a" }}>PT JURAGAN TOKEN INDONESIA</strong>
+                  Atas Nama: <strong style={{ color: "#0f172a" }}>PT REJEKI DIGITAL CEMERLANG</strong>
                 </span>
               </div>
 
@@ -2762,7 +2768,7 @@ Mohon dibantu konfirmasi ya!`;
                       <div className="cpv-instruction-item">
                         <div className="cpv-step-badge">4</div>
                         <div className="cpv-step-text">
-                          Pastikan nama tujuan tertulis <strong>PT JURAGAN TOKEN INDONESIA</strong> dan nominal transfer tepat <strong>{formatIdr(totalPrice)}</strong>.
+                          Pastikan nama tujuan tertulis <strong>PT REJEKI DIGITAL CEMERLANG</strong> dan nominal transfer tepat <strong>{formatIdr(totalPrice)}</strong>.
                         </div>
                       </div>
                       <div className="cpv-instruction-item">
@@ -2813,7 +2819,7 @@ Mohon dibantu konfirmasi ya!`;
                       <div className="cpv-instruction-item">
                         <div className="cpv-step-badge">4</div>
                         <div className="cpv-step-text">
-                          Verifikasi tagihan atas nama <strong>PT JURAGAN TOKEN INDONESIA</strong> sebesar <strong>{formatIdr(totalPrice)}</strong>.
+                          Verifikasi tagihan atas nama <strong>PT REJEKI DIGITAL CEMERLANG</strong> sebesar <strong>{formatIdr(totalPrice)}</strong>.
                         </div>
                       </div>
                       <div className="cpv-instruction-item">
@@ -2864,7 +2870,7 @@ Mohon dibantu konfirmasi ya!`;
                       <div className="cpv-instruction-item">
                         <div className="cpv-step-badge">4</div>
                         <div className="cpv-step-text">
-                          Periksa detail konfirmasi di layar: nama <strong>PT JURAGAN TOKEN INDONESIA</strong> dan nominal <strong>{formatIdr(totalPrice)}</strong>.
+                          Periksa detail konfirmasi di layar: nama <strong>PT REJEKI DIGITAL CEMERLANG</strong> dan nominal <strong>{formatIdr(totalPrice)}</strong>.
                         </div>
                       </div>
                       <div className="cpv-instruction-item">
@@ -2884,7 +2890,7 @@ Mohon dibantu konfirmasi ya!`;
                     <line x1="12" y1="8" x2="12.01" y2="8" />
                   </svg>
                   <span>
-                    Tips: Pastikan nama penerima tertulis <strong>PT JURAGAN TOKEN INDONESIA</strong> sebelum mengonfirmasi PIN.
+                    Tips: Pastikan nama penerima tertulis <strong>PT REJEKI DIGITAL CEMERLANG</strong> sebelum mengonfirmasi PIN.
                   </span>
                 </div>
               </div>
@@ -2898,8 +2904,9 @@ Mohon dibantu konfirmasi ya!`;
               className="cpv-verify-btn"
               onClick={isDemoConfirmUiEnabled ? handleSimulateSuccess : handleCheckPaymentStatus}
               disabled={isConfirming}
+              aria-busy={isConfirming}
             >
-              <Icon name="check" size={16} />
+              {isConfirming ? <MicroSpinner /> : <Icon name="check" size={16} />}
               <span>
                 {isConfirming
                   ? "Memeriksa Status..."

@@ -874,7 +874,7 @@ export const paymentMethods: PaymentMethod[] = [
     feeAmount: 0,
     provider: "BCA, Mandiri, BRI, BNI, GoPay, OVO, ShopeePay, DANA, LinkAja",
     speed: "1 Detik Verifikasi Otomatis",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Bebas Biaya Admin"
   },
 
@@ -889,7 +889,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Saldo DANA / Virtual Account DANA",
     speed: "Otomatis Real-time",
     accountNumber: "3901 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Instan"
   },
   {
@@ -902,7 +902,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Aplikasi Shopee / ShopeePay",
     speed: "Otomatis Real-time",
     accountNumber: "893 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Instan"
   },
   {
@@ -915,7 +915,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "OVO Cash / OVO Premier",
     speed: "Otomatis Real-time",
     accountNumber: "8099 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Instan"
   },
   {
@@ -928,7 +928,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Aplikasi GoPay / Gojek",
     speed: "Otomatis Real-time",
     accountNumber: "70001 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Instan"
   },
   {
@@ -941,7 +941,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "BCA Mobile / myBCA / KlikBCA",
     speed: "Otomatis Real-time",
     accountNumber: "3901 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Populer"
   },
   {
@@ -954,7 +954,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Livin by Mandiri",
     speed: "Otomatis Real-time",
     accountNumber: "88708 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Populer"
   },
   {
@@ -967,7 +967,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "BRImo / ATM BRI",
     speed: "Otomatis Real-time",
     accountNumber: "12800 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
   {
     id: "va-bni",
@@ -979,7 +979,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "BNI Mobile Banking / ATM BNI",
     speed: "Otomatis Real-time",
     accountNumber: "8277 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
   {
     id: "va-seabank",
@@ -991,7 +991,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Aplikasi SeaBank / Transfer Bank",
     speed: "Otomatis Real-time",
     accountNumber: "7820 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Instan"
   },
   {
@@ -1004,7 +1004,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "PermataMobile X / ATM Permata",
     speed: "Otomatis Real-time",
     accountNumber: "8528 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
   {
     id: "va-cimb",
@@ -1016,7 +1016,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "OCTO Mobile / ATM CIMB Niaga",
     speed: "Otomatis Real-time",
     accountNumber: "1199 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
   {
     id: "ewallet",
@@ -1028,7 +1028,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Scan atau Notifikasi Aplikasi",
     speed: "Instan",
     accountNumber: "3901 0812 3456 7890",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
 
   // 3. Transfer Bank
@@ -1042,7 +1042,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Rekening BCA (014) · Verifikasi Cepat",
     speed: "Verifikasi 1-3 Menit",
     accountNumber: "8831 2948 10",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Prioritas"
   },
   {
@@ -1055,7 +1055,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Rekening Mandiri (008) · Verifikasi Cepat",
     speed: "Verifikasi 1-3 Menit",
     accountNumber: "137 00 2938 1823",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
   {
     id: "transfer-bri",
@@ -1067,7 +1067,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Rekening BRI (002) · Verifikasi Cepat",
     speed: "Verifikasi 1-3 Menit",
     accountNumber: "0341 01 002938 503",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
   {
     id: "transfer-bni",
@@ -1079,7 +1079,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Rekening BNI (009) · Verifikasi Cepat",
     speed: "Verifikasi 1-3 Menit",
     accountNumber: "0823 9182 34",
-    accountName: "PT JURAGAN TOKEN INDONESIA"
+    accountName: "PT REJEKI DIGITAL CEMERLANG"
   },
   {
     id: "transfer-bsi",
@@ -1091,7 +1091,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Rekening BSI (451) · Bebas Biaya & Syariah",
     speed: "Verifikasi 1-3 Menit",
     accountNumber: "721 829 3841",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Syariah"
   },
   {
@@ -1104,7 +1104,7 @@ export const paymentMethods: PaymentMethod[] = [
     provider: "Rekening SeaBank (535) · Verifikasi Cepat",
     speed: "Verifikasi 1-3 Menit",
     accountNumber: "9012 3847 1928",
-    accountName: "PT JURAGAN TOKEN INDONESIA",
+    accountName: "PT REJEKI DIGITAL CEMERLANG",
     badge: "Digital Bank"
   }
 ];

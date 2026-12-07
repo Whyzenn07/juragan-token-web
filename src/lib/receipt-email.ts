@@ -22,7 +22,7 @@ const escapeHtml = (value: string) =>
 function resolveEmailSmtpConfig() {
   const gmailUser = process.env.GMAIL_USER?.trim();
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.trim();
-  const fromName = process.env.GMAIL_FROM_NAME?.trim() || "Juragan Token Indonesia";
+  const fromName = process.env.GMAIL_FROM_NAME?.trim() || "Juragantoken — PT Rejeki Digital Cemerlang";
   const isConfigured = Boolean(
     gmailUser && gmailPass && !gmailPass.includes("xxxx") && gmailUser.includes("@")
   );
@@ -336,7 +336,7 @@ export async function sendReceiptEmail(payload: SendReceiptPayload): Promise<Sen
 
               <!-- ─── Footer ─── -->
               <div style="text-align:center;font-size:12px;color:#94a3b8;line-height:1.75;border-top:1px solid #f1f5f9;padding-top:18px;">
-                <div style="color:#64748b;font-weight:500;margin-bottom:6px;">Terima kasih telah menggunakan layanan Juragan Token Indonesia.</div>
+                <div style="color:#64748b;font-weight:500;margin-bottom:6px;">Terima kasih telah menggunakan layanan Juragantoken (PT Rejeki Digital Cemerlang).</div>
                 <div>
                   <a href="${webOrigin}/docs" target="_blank" style="color:#0a58ca;font-weight:700;text-decoration:none;">Panduan Integrasi (/docs)</a>
                   &nbsp;&bull;&nbsp;
@@ -467,10 +467,106 @@ export async function sendPasswordResetEmail(
   const info = await transporter.sendMail({
     from: `"${fromName}" <${gmailUser}>`,
     to: payload.customerEmail,
-    subject: "Reset Kata Sandi Akun — Juragan Token Indonesia",
+    subject: "Reset Kata Sandi Akun — Juragantoken (PT Rejeki Digital Cemerlang)",
     html,
   });
   console.log(`[RESET EMAIL BERHASIL] ID: ${info.messageId} dikirim ke ${payload.customerEmail}`);
+
+  return { status: "sent", messageId: info.messageId };
+}
+
+export interface SendSignupOtpPayload {
+  customerName: string;
+  customerEmail: string;
+  otpCode: string;
+  expiresMinutes?: number;
+}
+
+export async function sendSignupOtpEmail(
+  payload: SendSignupOtpPayload
+): Promise<SendReceiptResult> {
+  const { gmailUser, gmailPass, fromName, isConfigured } = resolveEmailSmtpConfig();
+  if (!isConfigured || !gmailUser || !gmailPass) {
+    console.log(`[SIMULASI OTP EMAIL] Ke: ${payload.customerEmail} | OTP: ${payload.otpCode}`);
+    return {
+      status: "simulated",
+      message: "SMTP belum aktif; mode simulasi lokal.",
+    };
+  }
+
+  const safeName = escapeHtml(payload.customerName || "Pengguna");
+  const safeOtp = escapeHtml(payload.otpCode);
+  const expiresMinutes = payload.expiresMinutes ?? 10;
+  const webOrigin = resolvePublicWebOrigin();
+  const adminWaRaw = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "6281226983990").replace(
+    /[^0-9]/g,
+    ""
+  );
+
+  const transporter = nodemailer.createTransport({
+    service: "gmail",
+    auth: {
+      user: gmailUser,
+      pass: gmailPass.replace(/\s+/g, ""),
+    },
+  });
+
+  const html = `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kode Verifikasi OTP Pendaftaran — Juragantoken</title>
+</head>
+<body style="margin:0;padding:0;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#0f172a;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="background:#f8fafc;padding:28px 12px;">
+    <tr>
+      <td align="center">
+        <table role="presentation" width="540" cellspacing="0" cellpadding="0" border="0" style="max-width:540px;width:100%;background:#ffffff;border:1px solid #e2e8f0;border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="background:#0a2d75;padding:22px 26px;color:#ffffff;">
+              <div style="font-size:18px;font-weight:800;letter-spacing:-0.02em;">juragantoken.</div>
+              <div style="font-size:12px;color:#cbd5e1;margin-top:4px;">PT Rejeki Digital Cemerlang · Verifikasi Kepemilikan Email</div>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:26px;">
+              <h1 style="margin:0 0 10px 0;font-size:19px;font-weight:800;color:#0f172a;">Kode Verifikasi Pendaftaran Anda</h1>
+              <p style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#334155;">
+                Halo <strong>${safeName}</strong>, masukkan kode OTP 6 digit berikut di halaman pendaftaran Juragantoken untuk mengaktifkan akun Anda:
+              </p>
+              <div style="background:#f1f5f9;border:1.5px dashed #93c5fd;border-radius:12px;padding:18px 16px;text-align:center;margin:18px 0;">
+                <span style="font-family:'SFMono-Regular',Consolas,monospace;font-size:32px;letter-spacing:8px;font-weight:800;color:#0a2d75;display:inline-block;">
+                  ${safeOtp}
+                </span>
+              </div>
+              <p style="margin:0 0 14px 0;font-size:13px;line-height:1.6;color:#475569;">
+                Kode ini berlaku selama <strong>${expiresMinutes} menit</strong> dan hanya sah untuk alamat email <strong>${escapeHtml(payload.customerEmail)}</strong>.
+              </p>
+              <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:11px 13px;font-size:12px;color:#92400e;line-height:1.5;">
+                Demi keamanan akun Anda, <strong>jangan pernah membagikan kode OTP ini</strong> kepada siapa pun, termasuk pihak yang mengaku sebagai admin.
+              </div>
+              <div style="margin-top:20px;padding-top:16px;border-top:1px solid #f1f5f9;font-size:12px;color:#64748b;text-align:center;">
+                <a href="${webOrigin}" style="color:#0a58ca;text-decoration:none;font-weight:600;">Portal Juragantoken</a>
+                &nbsp;&bull;&nbsp;
+                <a href="https://wa.me/${adminWaRaw}" style="color:#16a34a;text-decoration:none;font-weight:600;">WhatsApp Admin</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+
+  const info = await transporter.sendMail({
+    from: `"${fromName}" <${gmailUser}>`,
+    to: payload.customerEmail,
+    subject: "Kode Verifikasi OTP Pendaftaran — Juragantoken",
+    html,
+  });
+  console.log(`[OTP EMAIL BERHASIL] ID: ${info.messageId} dikirim ke ${payload.customerEmail}`);
 
   return { status: "sent", messageId: info.messageId };
 }

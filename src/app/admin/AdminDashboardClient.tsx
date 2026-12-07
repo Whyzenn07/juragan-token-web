@@ -7,6 +7,7 @@ import type { EnrichedKey, EnrichedUser } from "@/lib/admin-service";
 import { Icon } from "@/components/ui/Icon";
 import { ProofUploadDropzone } from "@/components/portal/ProofUploadDropzone";
 import { InvoiceDocument } from "@/components/portal/InvoiceDocument";
+import { AdminPageSkeleton, MicroSpinner } from "@/components/ui/LoadingPrimitives";
 
 type AdminTab = "overview" | "orders" | "users-keys" | "audit";
 type OrderDrawerTab = "proof" | "invoice";
@@ -129,7 +130,8 @@ function downloadCsv(
 ) {
   const escapeCell = (val: string | number | boolean | null | undefined) => {
     const raw = val === null || val === undefined ? "" : String(val);
-    return `"${raw.replace(/"/g, '""')}"`;
+    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    return `"${safe.replace(/"/g, '""')}"`;
   };
   const csvContent =
     "\uFEFF" +
@@ -800,7 +802,7 @@ export function AdminDashboardClient() {
     openMenu?.kind === "key" ? keys.find((k) => k.hash === openMenu.id) ?? null : null;
 
   if (loading) {
-    return <div className="jt-auth-shell">Memuat Panel Admin Juragantoken...</div>;
+    return <AdminPageSkeleton />;
   }
 
   if (authError) {
@@ -911,8 +913,10 @@ export function AdminDashboardClient() {
               className="jt-btn-secondary-clean"
               onClick={handleLogout}
               disabled={loggingOut}
+              aria-busy={loggingOut}
             >
-              {loggingOut ? "Keluar..." : "Keluar"}
+              {loggingOut && <MicroSpinner size="xs" />}
+              <span>{loggingOut ? "Keluar..." : "Keluar"}</span>
             </button>
           </div>
         </div>
@@ -996,7 +1000,7 @@ export function AdminDashboardClient() {
 
         {/* TAB 1: RINGKASAN */}
         {activeTab === "overview" && (
-          <>
+          <div key="tab-overview" className="jt-page-enter" style={{ display: "contents" }}>
             <section className="adm-kpi-grid" aria-label="Metrik utama">
               <article className={`adm-kpi-card ${stats.pendingOrders > 0 ? "is-highlight" : ""}`}>
                 <div className="adm-kpi-top">
@@ -1131,9 +1135,11 @@ export function AdminDashboardClient() {
                                 type="button"
                                 className="adm-btn-xs is-primary"
                                 disabled={busyId === ord.id}
+                                aria-busy={busyId === ord.id}
                                 onClick={() => handleApproveOrder(ord)}
                               >
-                                {busyId === ord.id ? "Memproses..." : "Setujui"}
+                                {busyId === ord.id && <MicroSpinner size="xs" />}
+                                <span>{busyId === ord.id ? "Memproses..." : "Setujui"}</span>
                               </button>
                             </div>
                           </td>
@@ -1212,12 +1218,12 @@ export function AdminDashboardClient() {
                 </table>
               </div>
             </section>
-          </>
+          </div>
         )}
 
         {/* TAB 2: PESANAN, INVOICE & BUKTI TRANSAKSI */}
         {activeTab === "orders" && (
-          <section className="adm-card">
+          <section key="tab-orders" className="adm-card jt-page-enter">
             <div className="adm-controls">
               <div className="jt-filter-pills" role="tablist" aria-label="Filter status pesanan">
                 {[
@@ -1393,9 +1399,11 @@ export function AdminDashboardClient() {
                                 type="button"
                                 className="adm-btn-xs is-primary"
                                 disabled={busyId === ord.id}
+                                aria-busy={busyId === ord.id}
                                 onClick={() => handleApproveOrder(ord)}
                               >
-                                {busyId === ord.id ? "Memproses..." : "Setujui"}
+                                {busyId === ord.id && <MicroSpinner size="xs" />}
+                                <span>{busyId === ord.id ? "Memproses..." : "Setujui"}</span>
                               </button>
                             )}
                             <button
@@ -1422,7 +1430,7 @@ export function AdminDashboardClient() {
 
         {/* TAB 3: USER GMAIL & API KEY (SUB-TABBED & RAPIH) */}
         {activeTab === "users-keys" && (
-          <section className="adm-card">
+          <section key="tab-users-keys" className="adm-card jt-page-enter">
             <div className="adm-controls">
               <div className="adm-subtabs" role="tablist" aria-label="Pilih tampilan User atau API Key">
                 <button
@@ -1482,6 +1490,75 @@ export function AdminDashboardClient() {
                     onChange={(e) => setUserKeySearch(e.target.value)}
                   />
                 </div>
+                <button
+                  type="button"
+                  className="jt-btn-secondary-clean"
+                  disabled={
+                    userKeySubTab === "keys"
+                      ? filteredKeys.length === 0
+                      : filteredUsers.length === 0
+                  }
+                  onClick={() => {
+                    const today = new Date().toISOString().slice(0, 10);
+                    if (userKeySubTab === "keys") {
+                      downloadCsv(
+                        `api-keys-juragantoken-${today}.csv`,
+                        [
+                          "API Key",
+                          "Label",
+                          "Pemilik",
+                          "Email",
+                          "Tier",
+                          "Perusahaan",
+                          "Departemen",
+                          "Paket",
+                          "Saldo IDR",
+                          "Status",
+                          "IP Whitelist",
+                          "Dibuat",
+                        ],
+                        filteredKeys.map((k) => [
+                          k.maskedKey,
+                          k.label || "Universal Key",
+                          k.ownerName,
+                          k.ownerEmail,
+                          k.accountTier || "standard",
+                          k.companyName || "",
+                          k.department || "",
+                          k.planName,
+                          k.balanceIdr,
+                          k.status,
+                          (k.allowedIps || []).join("; "),
+                          k.createdAt,
+                        ])
+                      );
+                    } else {
+                      downloadCsv(
+                        `users-juragantoken-${today}.csv`,
+                        [
+                          "Nama",
+                          "Email",
+                          "Role",
+                          "Jumlah Key Aktif",
+                          "Total Saldo IDR",
+                          "Jumlah Transaksi",
+                          "Terdaftar",
+                        ],
+                        filteredUsers.map((u) => [
+                          u.fullName || "Pengguna",
+                          u.email,
+                          u.role,
+                          u.activeKeysCount,
+                          u.totalBalanceIdr,
+                          u.ordersCount,
+                          u.createdAt,
+                        ])
+                      );
+                    }
+                  }}
+                >
+                  Unduh CSV
+                </button>
               </div>
             </div>
 
@@ -1661,13 +1738,17 @@ export function AdminDashboardClient() {
                                 type="button"
                                 className="adm-btn-xs"
                                 disabled={busyId === `role-${u.id}`}
+                                aria-busy={busyId === `role-${u.id}`}
                                 onClick={() => void handleToggleUserRole(u)}
                               >
-                                {busyId === `role-${u.id}`
-                                  ? "Memproses..."
-                                  : u.role === "admin"
-                                  ? "Jadikan User"
-                                  : "Jadikan Admin"}
+                                {busyId === `role-${u.id}` && <MicroSpinner size="xs" />}
+                                <span>
+                                  {busyId === `role-${u.id}`
+                                    ? "Memproses..."
+                                    : u.role === "admin"
+                                    ? "Jadikan User"
+                                    : "Jadikan Admin"}
+                                </span>
                               </button>
                             )}
                           </div>
@@ -1683,7 +1764,7 @@ export function AdminDashboardClient() {
 
         {/* TAB 4: AUDIT LOG */}
         {activeTab === "audit" && (
-          <section className="adm-card">
+          <section key="tab-audit" className="adm-card jt-page-enter">
             <div className="adm-card-head">
               <div className="adm-card-title-group">
                 <h2>Riwayat Aktivitas Administrator ({auditLogs.length})</h2>
@@ -2012,10 +2093,14 @@ export function AdminDashboardClient() {
                         type="submit"
                         className="jt-btn-primary-solid"
                         disabled={busyId === `proof-${selectedOrder.id}`}
+                        aria-busy={busyId === `proof-${selectedOrder.id}`}
                       >
-                        {busyId === `proof-${selectedOrder.id}`
-                          ? "Menyimpan..."
-                          : "Simpan Bukti & Catatan"}
+                        {busyId === `proof-${selectedOrder.id}` && <MicroSpinner />}
+                        <span>
+                          {busyId === `proof-${selectedOrder.id}`
+                            ? "Menyimpan..."
+                            : "Simpan Bukti & Catatan"}
+                        </span>
                       </button>
                     </div>
                   </form>
@@ -2073,11 +2158,15 @@ export function AdminDashboardClient() {
                       type="button"
                       className="jt-btn-primary-solid"
                       disabled={busyId === selectedOrder.id}
+                      aria-busy={busyId === selectedOrder.id}
                       onClick={() => handleApproveOrder(selectedOrder, draftNotes)}
                     >
-                      {busyId === selectedOrder.id
-                        ? "Memproses..."
-                        : "Setujui & Terbitkan API Key"}
+                      {busyId === selectedOrder.id && <MicroSpinner />}
+                      <span>
+                        {busyId === selectedOrder.id
+                          ? "Memproses..."
+                          : "Setujui & Terbitkan API Key"}
+                      </span>
                     </button>
                   </>
                 )}
@@ -2273,8 +2362,10 @@ export function AdminDashboardClient() {
                   type="submit"
                   className="jt-btn-primary-solid"
                   disabled={busyId === "provision-key"}
+                  aria-busy={busyId === "provision-key"}
                 >
-                  {busyId === "provision-key" ? "Menerbitkan..." : "Terbitkan API Key"}
+                  {busyId === "provision-key" && <MicroSpinner />}
+                  <span>{busyId === "provision-key" ? "Menerbitkan..." : "Terbitkan API Key"}</span>
                 </button>
               </div>
             </form>
@@ -2507,8 +2598,10 @@ export function AdminDashboardClient() {
                   type="submit"
                   className="jt-btn-primary-solid"
                   disabled={busyId === "manual-order"}
+                  aria-busy={busyId === "manual-order"}
                 >
-                  {busyId === "manual-order" ? "Menyimpan..." : "Simpan Pesanan"}
+                  {busyId === "manual-order" && <MicroSpinner />}
+                  <span>{busyId === "manual-order" ? "Menyimpan..." : "Simpan Pesanan"}</span>
                 </button>
               </div>
             </form>
@@ -2571,8 +2664,10 @@ export function AdminDashboardClient() {
                   type="submit"
                   className="jt-btn-primary-solid"
                   disabled={busyId === balanceTarget.hash}
+                  aria-busy={busyId === balanceTarget.hash}
                 >
-                  Simpan Perubahan Saldo
+                  {busyId === balanceTarget.hash && <MicroSpinner />}
+                  <span>{busyId === balanceTarget.hash ? "Menyimpan..." : "Simpan Perubahan Saldo"}</span>
                 </button>
               </div>
             </form>
@@ -2658,8 +2753,10 @@ export function AdminDashboardClient() {
                   type="submit"
                   className="jt-btn-primary-solid"
                   disabled={busyId === ipTarget.hash}
+                  aria-busy={busyId === ipTarget.hash}
                 >
-                  Simpan Pengaturan
+                  {busyId === ipTarget.hash && <MicroSpinner />}
+                  <span>{busyId === ipTarget.hash ? "Menyimpan..." : "Simpan Pengaturan"}</span>
                 </button>
               </div>
             </form>

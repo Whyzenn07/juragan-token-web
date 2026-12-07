@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
+import { MicroSpinner } from "@/components/ui/LoadingPrimitives";
 
 export function ForgotPasswordCard() {
   const [email, setEmail] = useState("");
@@ -53,7 +54,7 @@ export function ForgotPasswordCard() {
 
   return (
     <div className="jt-auth-shell">
-      <div className="jt-auth-card">
+      <div className="jt-auth-card jt-page-enter">
         <div className="jt-auth-brand">
           <Link href="/" className="jt-brand-inline">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -101,8 +102,9 @@ export function ForgotPasswordCard() {
             />
           </div>
 
-          <button type="submit" className="jt-btn-primary-solid full" disabled={loading}>
-            {loading ? "Mengirim Tautan..." : "Kirim Tautan Reset Kata Sandi"}
+          <button type="submit" className="jt-btn-primary-solid full" disabled={loading} aria-busy={loading}>
+            {loading && <MicroSpinner />}
+            <span>{loading ? "Mengirim Tautan..." : "Kirim Tautan Reset Kata Sandi"}</span>
           </button>
         </form>
 

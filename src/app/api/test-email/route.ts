@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
         currentConfig: {
           GMAIL_USER: gmailUser ? "configured" : "(kosong)",
           GMAIL_APP_PASSWORD: gmailPass ? "********" : "(kosong)",
-          GMAIL_FROM_NAME: process.env.GMAIL_FROM_NAME || "Juragan Token Indonesia",
+          GMAIL_FROM_NAME: process.env.GMAIL_FROM_NAME || "Juragantoken — PT Rejeki Digital Cemerlang",
         },
         instruction: [
           "1. Buka akun Google Anda di https://myaccount.google.com/security",

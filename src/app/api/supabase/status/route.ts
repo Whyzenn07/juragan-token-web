@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
       },
       email: {
         configured: emailConfigured,
-        fromName: process.env.GMAIL_FROM_NAME || "Juragan Token Indonesia",
+        fromName: process.env.GMAIL_FROM_NAME || "Juragantoken — PT Rejeki Digital Cemerlang",
       },
       paymentGateway,
       upstreamEngine,
