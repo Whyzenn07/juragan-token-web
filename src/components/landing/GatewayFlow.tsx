@@ -10,6 +10,10 @@ const ENDPOINT_PROVIDERS = [
 ];
 
 export function GatewayFlow() {
+  const gatewayBaseUrl = `${(process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
+    .trim()
+    .replace(/\/+$/, "")}/v1`;
+
   return (
     <section className="jt-section" id="cara-kerja" aria-labelledby="workflow-heading">
       <div className="jt-section-head" data-reveal="fade-up">
@@ -28,7 +32,7 @@ export function GatewayFlow() {
           <div className="jt-flow-hub">
             <span className="jt-flow-hub-badge">ENDPOINT TUNGGAL</span>
             <strong>Juragantoken API Gateway</strong>
-            <code>https://api.tokotokenai.com/v1</code>
+            <code>{gatewayBaseUrl}</code>
             <p>Autentikasi terpadu SHA-256 &amp; pencatatan pemakaian per request secara real-time.</p>
           </div>
         </div>

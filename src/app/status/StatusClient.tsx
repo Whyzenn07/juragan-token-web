@@ -27,10 +27,8 @@ type HealthState = {
     isLiveConfigured: boolean;
     demoMode: boolean;
     productionHardened?: boolean;
-    webhookEndpoint: string;
   };
   upstreamEngine: {
-    engineUrl: string;
     hasEngineMasterKey: boolean;
     hasGeminiDirectKey: boolean;
     mode: string;
@@ -51,10 +49,8 @@ export function StatusClient() {
       isLiveConfigured: false,
       demoMode: true,
       productionHardened: false,
-      webhookEndpoint: "/api/webhooks/payment",
     },
     upstreamEngine: {
-      engineUrl: "https://api.tokotokenai.com/v1",
       hasEngineMasterKey: false,
       hasGeminiDirectKey: true,
       mode: "hybrid_gemini_fallback",
@@ -79,10 +75,8 @@ export function StatusClient() {
             provider: "manual",
             isLiveConfigured: false,
             demoMode: true,
-            webhookEndpoint: "/api/webhooks/payment",
           },
           upstreamEngine: data.pillars?.upstreamEngine ?? {
-            engineUrl: "https://api.tokotokenai.com/v1",
             hasEngineMasterKey: false,
             hasGeminiDirectKey: true,
             mode: "hybrid_gemini_fallback",

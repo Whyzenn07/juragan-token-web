@@ -1247,11 +1247,9 @@ export function DocsClient() {
           )}
 
           <p className="dx-note">
-            Menampilkan kurasi utama web ({modelsCatalog.length} model). Daftar lengkap 100+ model tersedia di{" "}
-            <a href="https://api.tokotokenai.com/model-picker" target="_blank" rel="noopener noreferrer">
-              Model Picker ↗
-            </a>
-            .
+            Menampilkan kurasi utama web ({modelsCatalog.length} model). Seluruh 100+ model aktif dapat diambil secara
+            terprogram lewat endpoint <code>GET /v1/models</code> atau dipesan langsung melalui{" "}
+            <Link href="/dashboard">Portal Pelanggan →</Link>.
           </p>
         </section>
 

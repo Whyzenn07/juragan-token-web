@@ -1,32 +1,34 @@
 # 🪐 Juragan Token — Universal AI Gateway & Prepaid LLM Token Marketplace
 
 [![Live Production](https://img.shields.io/badge/Live-Netlify-00C7B7?style=for-the-badge&logo=netlify&logoColor=white)](https://juragan-token-web.netlify.app/)
-[![Next.js](https://img.shields.io/badge/Next.js-16.4.2-black?style=flat&logo=next.js)](https://nextjs.org/)
-[![React](https://img.shields.io/badge/React-19.3.0-blue?style=flat&logo=react)](https://react.dev/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.4.6-black?style=flat&logo=next.js)](https://nextjs.org/)
+[![React](https://img.shields.io/badge/React-19-blue?style=flat&logo=react)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=flat&logo=typescript)](https://www.typescriptlang.org/)
 [![Database](https://img.shields.io/badge/Database-Supabase_PostgreSQL-green?style=flat&logo=supabase)](https://supabase.com/)
-[![Version](https://img.shields.io/badge/Release-v2.3.0--stable-emerald)](#)
+[![Version](https://img.shields.io/badge/Release-v4.6.0-emerald)](#)
 [![License](https://img.shields.io/badge/License-Proprietary-red)](#)
 
-> **Platform marketplace kredit API AI prabayar berbasis Rupiah (IDR).** Akses beragam model AI frontier (**Claude Sonnet/Opus, OpenAI GPT, DeepSeek, Google Gemini, Qwen, dll.**) melalui **1 Virtual API Key (`jt-live-...`)** yang kompatibel dengan standar OpenAI API, tanpa kartu kredit internasional.
+> **Platform marketplace kredit API AI prabayar berbasis Rupiah (IDR) oleh PT Rejeki Digital Cemerlang.** Akses beragam model AI frontier (**Claude Sonnet/Opus, OpenAI GPT, DeepSeek, Google Gemini, Qwen, dll.**) melalui **1 Virtual API Key (`jt-live-...`)** yang kompatibel dengan standar OpenAI, Anthropic (`/v1/messages`), dan Gemini Native (`/v1beta`), tanpa kartu kredit internasional.
 
 ---
 
-## 🌐 Live Demo & Uji Coba (Vercel)
+## 🌐 Live Demo & Uji Coba (Netlify Production)
 
-| Halaman / Layanan | URL Live Demo | Kegunaan Uji Coba |
+| Halaman / Layanan | URL Live Production | Kegunaan Uji Coba |
 | :--- | :--- | :--- |
-| **🏠 Aplikasi Utama & Checkout** | https://juragan-token-web.netlify.app/ | Jelajahi katalog 66 model AI, kalkulator hemat, alur checkout QRIS/VA/e-Wallet, serta cek saldo API Key. |
-| **📚 Dokumentasi & API Tester** | https://juragan-token-web.netlify.app/docs | Uji request OpenAI-compatible (`/v1/chat/completions`) dan lihat contoh konfigurasi IDE/SDK. |
-| **🩺 Status 4 Pilar Sistem** | https://juragan-token-web.netlify.app/status | Monitoring real-time koneksi Supabase, SMTP Gmail, adapter Payment Gateway, dan Upstream LLM Engine. |
+| **🏠 Beranda & Katalog Model AI** | https://juragan-token-web.netlify.app/ | Jelajahi solusi Enterprise B2B & Standard, kalkulator hemat, serta katalog model AI terkurasi. |
+| **🔐 Portal Login & Daftar (Google OAuth / OTP)** | https://juragan-token-web.netlify.app/login<br>https://juragan-token-web.netlify.app/signup | Autentikasi 1-klik akun Google atau pendaftaran email terverifikasi OTP 6 digit. |
+| **📊 Dashboard Pelanggan & Pemesanan** | https://juragan-token-web.netlify.app/dashboard | Pemesanan saldo IDR, unggah bukti transfer, manajemen rotate/revoke API Key, dan log pemakaian. |
+| **📚 Dokumentasi & Workbench Multi-CLI/SDK** | https://juragan-token-web.netlify.app/docs | Workbench konfigurasi siap tempel untuk Cursor, Claude Code CLI, Codex CLI, Gemini CLI, Windsurf, Python & Node.js. |
+| **🩺 Status Sistem & Gateway** | https://juragan-token-web.netlify.app/status | Monitoring status gateway, koneksi Supabase PostgreSQL, SMTP Gmail, dan Payment Gateway. |
 
-> **Catatan Uji Coba:** Pada lingkungan demo (`DEMO_MODE=true`), tombol simulasi konfirmasi pembayaran dapat digunakan untuk mengetes penerbitan Virtual API Key `jt-live-...` dan pengiriman invoice email secara end-to-end.
+> **Catatan Lingkungan Produksi:** Production berjalan dalam mode *Production Hardened* (`PRODUCTION_HARDENED=true`, `DEMO_MODE=false`) dengan verifikasi pesanan melalui portal `/login` → `/dashboard` (unggah bukti bayar) dan persetujuan Admin.
 
 ---
 
 ## 📑 Daftar Isi
 
-- [🌐 Live Demo & Uji Coba (Vercel)](#-live-demo--uji-coba-vercel)
+- [🌐 Live Demo & Uji Coba (Netlify Production)](#-live-demo--uji-coba-netlify-production)
 - [1. Arsitektur & Nilai Tambah Sistem](#1-arsitektur--nilai-tambah-sistem)
 - [2. Tech Stack](#2-tech-stack)
 - [3. Struktur Direktori Proyek](#3-struktur-direktori-proyek)
@@ -56,10 +58,10 @@
                     │                                │
          (Hybrid Gemini Fallback)          (Central Engine Pass-Through)
                     ▼                                ▼
-       ┌────────────────────────┐      ┌───────────────────────────────┐
-       │ Google Gemini Direct   │      │ https://api.tokotokenai.com/v1│
-       │ (GEMINI_API_KEY)       │      │ Claude, GPT, DeepSeek, Qwen   │
-       └────────────────────────┘      └───────────────────────────────┘
+       ┌────────────────────────┐      ┌──────────────────────────────────┐
+       │ Google Gemini Direct   │      │ Upstream Multi-LLM Engine        │
+       │ (GEMINI_API_KEY)       │      │ (Server-Side Pass-Through)       │
+       └────────────────────────┘      └──────────────────────────────────┘
 ```
 
 ### Keunggulan Utama
@@ -72,8 +74,8 @@
 
 ## 2. Tech Stack
 
-- **Framework:** [Next.js 16.4.2](https://nextjs.org/) (App Router, Turbopack, Cache Components)
-- **UI Engine:** [React 19.3.0](https://react.dev/) + Modular CSS Design System (`globals.css`)
+- **Framework:** [Next.js 16.4.6](https://nextjs.org/) (App Router, Turbopack, Cache Components)
+- **UI Engine:** [React 19](https://react.dev/) + Modular CSS Design System (`globals.css`, `landing.css`, `portal.css`)
 - **Bahasa:** [TypeScript 5.x](https://www.typescriptlang.org/) (Strict Mode)
 - **Database:** [Supabase PostgreSQL](https://supabase.com/) (RLS + Stored Procedure Atomic Deduct + Local Failover Store)
 - **Email Transaksional:** [Nodemailer](https://nodemailer.com/) (Gmail SMTP / App Password dengan inline PNG CID badge)
@@ -87,7 +89,7 @@
 juragan-token-web/
 ├── docs/                                # Spesifikasi Teknis, Handover, & Audit Keamanan
 │   ├── ARCHITECTURE.md                  # System design, algoritma metering, & DDL database
-│   ├── DEV_HANDOVER.md                  # Panduan handover untuk tim developer tokotokenai & payment
+│   ├── DEV_HANDOVER.md                  # Panduan handover tim developer & kredensial server
 │   ├── PRD_JURAGAN_TOKEN.md             # Product Requirement Document (v2.4.0)
 │   └── audits/                          # Laporan audit keamanan & QA
 ├── public/                              # Aset Statis Publik
@@ -190,10 +192,10 @@ node scripts/test-errors.cjs
 Referensi lengkap tersedia pada [`.env.example`](.env.example). Ringkasan variabel utama:
 
 ```ini
-# 1. Upstream LLM Engine (Handover Item #1)
-GATEWAY_BASE_URL="https://api.tokotokenai.com/v1"
-UPSTREAM_ENGINE_URL="https://api.tokotokenai.com/v1"
-UPSTREAM_ENGINE_KEY=""                  # Isi dengan Master API Key https://api.tokotokenai.com/v1
+# 1. Upstream LLM Engine (Server-Side Only)
+GATEWAY_BASE_URL="https://juragan-token-web.netlify.app/v1"
+UPSTREAM_ENGINE_URL="https://upstream-engine.example/v1"
+UPSTREAM_ENGINE_KEY=""                  # Master API Key upstream (disimpan hanya di server env)
 UPSTREAM_ROUTE_ALL="false"              # "true" untuk merutekan semua model ke Central Engine
 GEMINI_API_KEY="AIzaSy..."              # Direct Gemini fallback engine
 
@@ -209,7 +211,7 @@ NEXT_PUBLIC_APP_URL="https://juragan-token-web.netlify.app"
 NEXT_PUBLIC_WHATSAPP_NUMBER="6281226983990"
 GMAIL_USER="your-email@gmail.com"
 GMAIL_APP_PASSWORD="xxxx xxxx xxxx xxxx"
-GMAIL_FROM_NAME="Juragan Token Indonesia"
+GMAIL_FROM_NAME="Juragantoken — PT Rejeki Digital Cemerlang"
 
 # 4. Supabase Cloud & Secret Admin
 NEXT_PUBLIC_SUPABASE_URL="https://your-project.supabase.co"
@@ -305,14 +307,14 @@ curl -X POST "https://juragan-token-web.netlify.app/api/v1/chat/completions" \
 
 ## 9. Dokumentasi Teknis & Handover
 
-- 🚀 **[DEV_HANDOVER.md](docs/DEV_HANDOVER.md)** — Panduan serah terima 2 kredensial akhir (Payment Gateway & Upstream Master API Key `api.tokotokenai.com/v1`)
-- 📘 **[PRD_JURAGAN_TOKEN.md](docs/PRD_JURAGAN_TOKEN.md)** — Product Requirement Document (v2.4.0)
+- 🚀 **[DEV_HANDOVER.md](docs/DEV_HANDOVER.md)** — Panduan serah terima konfigurasi Payment Gateway & Upstream Master API Key
+- 📘 **[PRD_JURAGAN_TOKEN.md](docs/PRD_JURAGAN_TOKEN.md)** — Product Requirement Document (v4.6.0)
 - 🏗️ **[ARCHITECTURE.md](docs/ARCHITECTURE.md)** — Arsitektur teknis, diagram alir, & DDL PostgreSQL
-- 🛡️ **[audit-002-2026-11-13.md](docs/audits/audit-002-2026-11-13.md)** — Laporan audit keamanan & QA terbaru
+- 🛡️ **[audit-002-2026-11-13.md](docs/audits/audit-002-2026-11-13.md)** — Laporan audit keamanan & QA terdahulu
 - 🎨 **[DESIGN.md](DESIGN.md)** — Pedoman visual & sistem desain UI
 
 ---
 
 ## 🛡️ Lisensi & Kontribusi
 
-Seluruh hak cipta dimiliki oleh **Juragan Token Indonesia**. Untuk kontribusi tim internal, pastikan lulus pemeriksaan `npx tsc --noEmit`, `npm run build`, `node scripts/security-audit.cjs`, dan `node scripts/test-errors.cjs` sebelum melakukan merge ke branch `main`.
+Seluruh hak cipta dimiliki oleh **PT Rejeki Digital Cemerlang** (**Juragantoken**). Untuk kontribusi tim internal, pastikan lulus pemeriksaan `tsc --noEmit`, `eslint`, `npm run build`, `node scripts/security-audit.cjs`, dan `node scripts/test-errors.cjs` sebelum melakukan merge ke branch `main`.

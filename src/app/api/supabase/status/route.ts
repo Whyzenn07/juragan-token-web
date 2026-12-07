@@ -12,61 +12,71 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ success: false, error: "Terlalu banyak permintaan." }, { status: 429 });
   }
 
+  const adminSecret = process.env.ADMIN_SECRET?.trim();
+  const isAdminRequest = Boolean(
+    adminSecret && safeEqualSecret(adminSecret, req.headers.get("x-admin-secret")?.trim())
+  );
+
   const health = await checkSupabaseHealth();
-  const serverEnv = getSupabaseServerEnv();
-  const jwksConfigured = Boolean(serverEnv?.jwks);
   const paymentGateway = getPaymentGatewayStatus();
   const upstreamEngine = getUpstreamEngineStatus();
   const emailConfigured = Boolean(process.env.GMAIL_USER?.trim() && process.env.GMAIL_APP_PASSWORD?.trim());
 
+  const publicPayload = {
+    success: true,
+    timestamp: new Date().toISOString(),
+    health: {
+      connected: health.connected,
+      latencyMs: health.latencyMs,
+      tables: health.tables,
+      rpcs: health.rpcs,
+      schemaComplete: health.schemaComplete,
+    },
+    pillars: {
+      email: {
+        configured: emailConfigured,
+      },
+      paymentGateway: {
+        provider: paymentGateway.provider,
+        isLiveConfigured: paymentGateway.isLiveConfigured,
+        demoMode: paymentGateway.demoMode,
+        productionHardened: paymentGateway.productionHardened,
+      },
+      upstreamEngine: {
+        hasEngineMasterKey: upstreamEngine.hasEngineMasterKey,
+        hasGeminiDirectKey: upstreamEngine.hasGeminiDirectKey,
+        mode: upstreamEngine.mode,
+      },
+    },
+    security: {
+      productionHardened: paymentGateway.productionHardened,
+    },
+  };
+
+  if (!isAdminRequest) {
+    return NextResponse.json(publicPayload, { headers: { "Cache-Control": "no-store" } });
+  }
+
+  const serverEnv = getSupabaseServerEnv();
+  const jwksConfigured = Boolean(serverEnv?.jwks);
   const localStats = await query((db) => ({
     ordersCount: Object.keys(db.orders || {}).length,
     keysCount: Object.keys(db.keys || {}).length,
     usageLogsCount: (db.usageLogs || []).length,
   }));
 
-  return NextResponse.json({
-    success: true,
-    timestamp: new Date().toISOString(),
-    health: {
-      sdk: "@supabase/server",
-      connected: health.connected,
-      isServiceRole: health.isServiceRole,
-      jwksConfigured,
-      latencyMs: health.latencyMs,
-      tables: health.tables,
-      rpcs: health.rpcs,
-      columns: health.columns,
-      schemaComplete: health.schemaComplete,
-    },
-    pillars: {
-      supabase: {
+  return NextResponse.json(
+    {
+      ...publicPayload,
+      adminDiagnostics: {
         sdk: "@supabase/server",
-        connected: health.connected,
         isServiceRole: health.isServiceRole,
         jwksConfigured,
-        latencyMs: health.latencyMs,
-        tables: health.tables,
-        rpcs: health.rpcs,
-        columns: health.columns,
-        schemaComplete: health.schemaComplete,
+        localStore: localStats,
       },
-      email: {
-        configured: emailConfigured,
-        fromName: process.env.GMAIL_FROM_NAME || "Juragantoken — PT Rejeki Digital Cemerlang",
-      },
-      paymentGateway,
-      upstreamEngine,
     },
-    security: {
-      demoConfirmEnabled: paymentGateway.demoMode,
-      productionHardened: paymentGateway.productionHardened,
-    },
-    localStore: localStats,
-    hint: !health.schemaComplete
-      ? "Skema penuh atau RPC atomik Supabase belum lengkap. Jalankan supabase/setup_all.sql di SQL Editor Supabase untuk mengaktifkan tabel profiles, admin_audit_logs, kolom B2B, dan proteksi anti-race-condition."
-      : "Semua tabel, kolom Enterprise B2B, dan RPC atomik Supabase aktif.",
-  });
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(req: NextRequest) {

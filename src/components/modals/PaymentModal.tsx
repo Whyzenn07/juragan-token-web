@@ -400,7 +400,7 @@ export function PaymentModal({
     ? `±${new Intl.NumberFormat("id-ID").format(estInteractions)} ${unitLabel} · ${targetModel.name}`
     : (pkg ? pkg.estToken : "Saldo Universal");
 
-  const gatewayHost = (GATEWAY_ORIGIN || process.env.NEXT_PUBLIC_APP_URL || "https://api.tokotokenai.com")
+  const gatewayHost = (GATEWAY_ORIGIN || process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
     .replace(/^https?:\/\//, "")
     .replace(/\/.*$/, "");
 

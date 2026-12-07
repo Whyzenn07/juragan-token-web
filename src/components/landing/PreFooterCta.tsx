@@ -8,6 +8,11 @@ type PreFooterCtaProps = {
 };
 
 export function PreFooterCta({ onOpenBalanceModal }: PreFooterCtaProps) {
+  const gatewayHostPath = `${(process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "")}/v1`;
+
   const waUrl = buildWhatsappUrl(
     "Halo Tim Juragantoken, saya ingin berkonsultasi mengenai rekomendasi model AI dan uji coba endpoint gateway."
   );
@@ -26,7 +31,7 @@ export function PreFooterCta({ onOpenBalanceModal }: PreFooterCtaProps) {
           </h2>
           <p>
             Diskusikan rekomendasi model untuk ngoding, riset, maupun automasi chatbot, atau jadwalkan uji coba langsung endpoint{" "}
-            <code>api.tokotokenai.com/v1</code> bersama tim Juragantoken melalui WhatsApp{" "}
+            <code>{gatewayHostPath}</code> bersama tim Juragantoken melalui WhatsApp{" "}
             <strong>{WHATSAPP_DISPLAY}</strong>.
           </p>
         </div>

@@ -444,7 +444,7 @@ export default function Home() {
         Langsung ke katalog model AI
       </a>
 
-      {/* Floating Pill Navbar (Desain bersih ala gambar referensi tokotokenai) */}
+      {/* Floating Pill Navbar */}
       <header className={`jt-pill-header-wrap ${isScrolled ? "is-scrolled" : ""}`}>
         <div className="jt-pill-navbar">
           <a className="jt-pill-brand" href="#top" aria-label="Juragantoken Beranda">
@@ -1227,16 +1227,14 @@ export default function Home() {
                       <span aria-hidden="true">{catalogExpanded ? "↑" : "↓"}</span>
                     </button>
                   )}
-                  <a
-                    href="https://api.tokotokenai.com/model-picker"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <Link
+                    href="/docs#models"
                     className="cpe-btn-white"
-                    aria-label="Tampilkan 100+ model AI lainnya di api.tokotokenai.com/model-picker"
+                    aria-label="Lihat daftar model AI lengkap di Dokumentasi Juragan Token"
                   >
-                    <span>Tampilkan 100+ Model Lainnya</span>
-                    <span aria-hidden="true">↗</span>
-                  </a>
+                    <span>Lihat Semua Model &amp; Docs</span>
+                    <span aria-hidden="true">→</span>
+                  </Link>
                 </div>
               </div>
             )}
@@ -1479,7 +1477,7 @@ export default function Home() {
                 </summary>
                 <div className="faq-answer">
                   <p>
-                    <b>Ya, 1 saldo &amp; 1 API Key berlaku untuk seluruh 100+ model AI.</b> Cukup pasang Base URL (<code>https://api.tokotokenai.com/v1</code>) dan kunci <code>jt-live-...</code>, lalu ganti parameter <code>model</code> kapan saja tanpa mengubah SDK atau membeli paket terpisah per model.
+                    <b>Ya, 1 saldo &amp; 1 API Key berlaku untuk seluruh 100+ model AI.</b> Cukup pasang Base URL (<code>https://juragan-token-web.netlify.app/v1</code>) dan kunci <code>jt-live-...</code>, lalu ganti parameter <code>model</code> kapan saja tanpa mengubah SDK atau membeli paket terpisah per model.
                   </p>
                 </div>
               </details>
