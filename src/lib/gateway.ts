@@ -70,6 +70,100 @@ export function estimatePromptTokens(messages: unknown[]): number {
   return Math.max(10, Math.ceil(totalChars / 4));
 }
 
+export function estimateResponsesInputTokens(input: unknown, instructions?: unknown): number {
+  let totalChars = 0;
+  if (typeof instructions === "string") {
+    totalChars += instructions.length;
+  }
+  if (typeof input === "string") {
+    totalChars += input.length;
+  } else if (input !== undefined && input !== null) {
+    try {
+      totalChars += JSON.stringify(input).length;
+    } catch {
+      totalChars += 64;
+    }
+  }
+  return Math.max(10, Math.ceil(totalChars / 4));
+}
+
+export function estimateAnthropicRequestTokens(body: Record<string, unknown>): number {
+  let totalChars = 0;
+  if (typeof body.system === "string") {
+    totalChars += body.system.length;
+  } else if (Array.isArray(body.system)) {
+    try {
+      totalChars += JSON.stringify(body.system).length;
+    } catch {
+      totalChars += 64;
+    }
+  }
+  if (Array.isArray(body.tools)) {
+    try {
+      totalChars += JSON.stringify(body.tools).length;
+    } catch {
+      totalChars += 128;
+    }
+  }
+  const msgTokens = Array.isArray(body.messages) ? estimatePromptTokens(body.messages) : 10;
+  return Math.max(10, msgTokens + Math.ceil(totalChars / 4));
+}
+
+export function calculateAnthropicBilledInputTokens(
+  usage:
+    | {
+        input_tokens?: number;
+        cache_creation_input_tokens?: number;
+        cache_read_input_tokens?: number;
+      }
+    | undefined,
+  fallbackInputTokens: number
+): number {
+  if (
+    usage &&
+    (typeof usage.input_tokens === "number" ||
+      typeof usage.cache_creation_input_tokens === "number" ||
+      typeof usage.cache_read_input_tokens === "number")
+  ) {
+    const base = typeof usage.input_tokens === "number" ? usage.input_tokens : 0;
+    const cacheCreate =
+      typeof usage.cache_creation_input_tokens === "number"
+        ? Math.ceil(usage.cache_creation_input_tokens * 1.25)
+        : 0;
+    const cacheRead =
+      typeof usage.cache_read_input_tokens === "number"
+        ? Math.ceil(usage.cache_read_input_tokens * 0.1)
+        : 0;
+    return Math.max(1, base + cacheCreate + cacheRead);
+  }
+  return fallbackInputTokens;
+}
+
+export type AnthropicBackupConfig = {
+  baseUrl: string;
+  apiKey: string;
+  overrideModel: string;
+};
+
+export function getAnthropicBackupConfig(): AnthropicBackupConfig | null {
+  const apiKey = (process.env.ANTHROPIC_BACKUP_API_KEY || "").trim();
+  if (!apiKey) return null;
+
+  let baseUrl = (process.env.ANTHROPIC_BACKUP_BASE_URL || "https://api.anthropic.com/v1")
+    .trim()
+    .replace(/\/+$/, "");
+  if (!/\/v1$/i.test(baseUrl)) {
+    baseUrl = `${baseUrl}/v1`;
+  }
+
+  const overrideModel = (process.env.ANTHROPIC_BACKUP_MODEL || "").trim();
+  return {
+    baseUrl,
+    apiKey,
+    overrideModel,
+  };
+}
+
 export type AuthResult = {
   ok: boolean;
   error?: string;
@@ -264,6 +358,16 @@ export const DEFAULT_UPSTREAM_MODEL_ALIASES: Readonly<Record<string, string>> = 
   "gpt-6.2-astra": "gpt-5.5",
   "gpt-6.1-sol": "gpt-6-sol",
   "gemini-4-carbon": "gemini-4-argon",
+  // Model helper/internal yang otomatis dipanggil Claude Code CLI
+  "claude-3-5-haiku-20241022": "claude-haiku-4-5",
+  "claude-3-5-haiku-latest": "claude-haiku-4-5",
+  "claude-sonnet-4-5-20250929": "claude-sonnet-5-5",
+  "claude-sonnet-4-5": "claude-sonnet-5-5",
+  "claude-3-7-sonnet-20250219": "claude-sonnet-5-5",
+  "claude-3-5-sonnet-20241022": "claude-sonnet-5-5",
+  "claude-sonnet-4-20250514": "claude-sonnet-5-5",
+  "claude-opus-4-1-20250805": "claude-opus-5-5",
+  "claude-opus-4-20250514": "claude-opus-5-5",
 };
 
 function parseCustomAliasOverrides(): Record<string, string> {
@@ -300,6 +404,17 @@ export function resolveUpstreamModelAlias(inputModel: string): string {
   return mapped && mapped.trim() ? mapped.trim() : clean;
 }
 
+export function resolveResponsesUpstreamModel(inputModel: string): string {
+  const clean = (inputModel || "").trim();
+  if (!clean) return clean;
+  const overrides = parseCustomAliasOverrides();
+  const lower = clean.toLowerCase();
+  if (lower === "gpt-6.1-sol" && !overrides[lower]) {
+    return "gpt-6.1-sol";
+  }
+  return resolveUpstreamModelAlias(clean);
+}
+
 /**
  * Mengembalikan daftar kandidat model Anthropic sekeluarga yang terurut dan terdeduplikasi
  * untuk failover otomatis saat pool upstream tertentu sedang penuh/503.
@@ -313,7 +428,7 @@ export function getClaudeFallbackModels(primaryModel: string): string[] {
 
   let fallbacks: string[];
   if (lower.includes("haiku")) {
-    fallbacks = ["claude-haiku-5-5", "claude-haiku-4-5"];
+    fallbacks = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001"];
   } else if (lower.includes("opus")) {
     fallbacks = ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-6"];
   } else if (lower.includes("fable")) {
@@ -492,7 +607,7 @@ export async function deductKeyBalance(keyHash: string, costIdr: number): Promis
       if (rpcRes.ok) {
         const rpcData = await rpcRes.json();
         const row = Array.isArray(rpcData) ? rpcData[0] : rpcData;
-        if (row && typeof row.new_balance !== "undefined") {
+        if (row && row.success === true && typeof row.new_balance !== "undefined") {
           remaining = Math.max(0, Number(row.new_balance));
           rpcHandled = true;
         }

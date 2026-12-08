@@ -22,6 +22,7 @@ import {
   ENABLE_CHECKOUT,
   SHOW_CATALOG_PRICING
 } from "@/lib/site-config";
+import { LogoutConfirmModal } from "@/components/ui/LogoutConfirmModal";
 import {
   ANSWER_INPUT_TOKENS,
   ANSWER_OUTPUT_TOKENS,
@@ -244,6 +245,8 @@ export default function Home() {
   const [viewSavedOnly, setViewSavedOnly] = useState(false);
   const [catalogExpanded, setCatalogExpanded] = useState(false);
   const [authUser, setAuthUser] = useState<{ email: string; fullName: string; role: "user" | "admin" } | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
@@ -261,6 +264,7 @@ export default function Home() {
   }, []);
 
   const handleNavbarLogout = async () => {
+    setLoggingOut(true);
     try {
       await fetch("/api/auth/logout", {
         method: "POST",
@@ -268,6 +272,8 @@ export default function Home() {
         cache: "no-store",
       }).catch(() => undefined);
     } finally {
+      setLoggingOut(false);
+      setLogoutConfirmOpen(false);
       setAuthUser(null);
       window.location.replace("/");
     }
@@ -504,7 +510,7 @@ export default function Home() {
                 <button
                   type="button"
                   className="jt-pill-signin-btn"
-                  onClick={handleNavbarLogout}
+                  onClick={() => setLogoutConfirmOpen(true)}
                 >
                   Keluar
                 </button>
@@ -567,13 +573,12 @@ export default function Home() {
               }}
             >
               <span>Cek Saldo Virtual Key</span>
-              <span aria-hidden="true">↗</span>
             </button>
             <Link href="/docs" onClick={() => setMobileMenuOpen(false)}>
-              Dokumentasi API (Docs) ↗
+              Dokumentasi API
             </Link>
             <Link href="/status" onClick={() => setMobileMenuOpen(false)}>
-              Status Sistem (Live) ↗
+              Status Sistem
             </Link>
             <a href="#faq" onClick={() => setMobileMenuOpen(false)}>
               Pertanyaan Umum (FAQ)
@@ -595,7 +600,7 @@ export default function Home() {
                   className="secondary-button full"
                   onClick={() => {
                     setMobileMenuOpen(false);
-                    handleNavbarLogout();
+                    setLogoutConfirmOpen(true);
                   }}
                 >
                   Keluar
@@ -678,7 +683,7 @@ export default function Home() {
 
                 <p className="dps-banner-desc">
                   {SHOW_CATALOG_PRICING
-                    ? "Satu API key untuk seluruh model terbaik dunia (Claude 3.7, GPT-4o, Gemini 2.0, DeepSeek R1). Harga dihitung langsung dari kurs resmi Bank Indonesia tanpa markup — hanya bayar token riil yang Anda gunakan."
+                    ? "Satu API key untuk seluruh model terbaik dunia (Claude 3.7, GPT-4o, Gemini 2.0, DeepSeek R1). Harga dihitung langsung dari kurs resmi Bank Indonesia tanpa markup, sehingga Anda hanya membayar token yang digunakan."
                     : "Bandingkan kapabilitas, fokus keahlian (Ngoding, Riset, Chat Hemat, hingga Gambar), dan protokol endpoint dari OpenAI, Anthropic, Google, DeepSeek, Qwen, dan puluhan model lainnya dalam satu gerbang terpadu."}
                 </p>
 
@@ -782,7 +787,7 @@ export default function Home() {
                       onClick={() => setSearchQuery("")}
                       aria-label="Hapus kata kunci pencarian"
                     >
-                      ✕
+                      <Icon name="close" size={14} />
                     </button>
                   ) : (
                     <kbd className="search-kbd">/</kbd>
@@ -917,7 +922,6 @@ export default function Home() {
                       title="Reset semua filter ke tampilan default"
                     >
                       <span>Reset Filter</span>
-                      <span aria-hidden="true">✕</span>
                     </button>
                   )}
                 </div>
@@ -973,7 +977,7 @@ export default function Home() {
                           className="empty-state-btn-primary"
                           onClick={() => setViewSavedOnly(false)}
                         >
-                          <span>Jelajahi Semua Model AI</span> ↗
+                          <span>Jelajahi Semua Model</span>
                         </button>
                       </div>
                     </>
@@ -994,7 +998,7 @@ export default function Home() {
                             setSelectedProvider("all");
                           }}
                         >
-                          <span>Hapus Pencarian &amp; Tampilkan Semua</span> ✕
+                          <span>Hapus Pencarian</span>
                         </button>
                       </div>
                     </>
@@ -1014,7 +1018,7 @@ export default function Home() {
                           className="empty-state-btn-primary"
                           onClick={() => setActiveCategory("Semua")}
                         >
-                          <span>Lihat Semua Model {providerById(selectedProvider).company} ({models.filter((m) => m.providerId === selectedProvider).length})</span> ↗
+                          <span>Lihat Semua ({models.filter((m) => m.providerId === selectedProvider).length})</span>
                         </button>
                         <button
                           type="button"
@@ -1025,7 +1029,7 @@ export default function Home() {
                             setSearchQuery("");
                           }}
                         >
-                          <span>Reset Semua Filter</span> ✕
+                          <span>Reset Filter</span>
                         </button>
                       </div>
                     </>
@@ -1047,7 +1051,7 @@ export default function Home() {
                             setViewSavedOnly(false);
                           }}
                         >
-                          <span>Tampilkan Semua {models.length} Model</span> ↗
+                          <span>Tampilkan Semua ({models.length})</span>
                         </button>
                       </div>
                     </>
@@ -1310,7 +1314,7 @@ export default function Home() {
                 </h2>
 
                 <p className="dps-banner-desc">
-                  Untuk siapa saja, mulai dari pemilik usaha, profesional, hingga developer. Kami siapkan saldo prabayar fleksibel mulai Rp 15.000 tanpa kartu kredit — langsung siap pakai untuk operasional bisnis, analisis data, koding Cursor, dan asisten kerja harian.
+                  Untuk siapa saja, mulai dari pemilik usaha, profesional, hingga developer. Kami siapkan saldo prabayar fleksibel mulai Rp 15.000 tanpa kartu kredit, langsung siap pakai untuk operasional bisnis, analisis data, koding Cursor, dan asisten kerja harian.
                 </p>
 
                 <div className="dps-action-row">
@@ -1762,6 +1766,14 @@ export default function Home() {
 
       {/* Tombol Kembali ke Atas (muncul saat scroll melewati Hero) */}
       <BackToTop />
+
+      <LogoutConfirmModal
+        open={logoutConfirmOpen}
+        loading={loggingOut}
+        userEmail={authUser?.email}
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={handleNavbarLogout}
+      />
     </div>
   );
 }

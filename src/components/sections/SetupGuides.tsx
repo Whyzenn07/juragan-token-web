@@ -23,25 +23,31 @@ function buildClaudeSnippet(os: OsId, origin: string): { shell: string; code: st
     case "windows-ps":
       return {
         shell: "Windows PowerShell — Claude Code CLI",
-        code: `$env:ANTHROPIC_BASE_URL = "${origin}"\n$env:ANTHROPIC_API_KEY  = "jt-live-kunci-anda"${tail}`,
+        code: `$env:ANTHROPIC_BASE_URL = "${origin}"\n$env:ANTHROPIC_AUTH_TOKEN = "jt-live-kunci-anda"\n$env:ANTHROPIC_API_KEY = "jt-live-kunci-anda"\n$env:ANTHROPIC_SMALL_FAST_MODEL = "claude-haiku-4-5"\n$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"${tail}`,
         hint: `Simpan permanen: jalankan setx ANTHROPIC_BASE_URL "${origin}" lalu buka ulang PowerShell.`,
       };
     case "windows-cmd":
       return {
         shell: "Windows CMD — Claude Code CLI",
-        code: `set ANTHROPIC_BASE_URL=${origin}\nset ANTHROPIC_API_KEY=jt-live-kunci-anda${tail}`,
-        hint: "Variabel berlaku untuk sesi CMD aktif. Gunakan setx untuk konfigurasi permanen.",
+        code: `rem Install sekali (jika perintah claude belum dikenali):
+rem npm install -g @anthropic-ai/claude-code
+set "ANTHROPIC_BASE_URL=${origin}"
+set "ANTHROPIC_AUTH_TOKEN=jt-live-kunci-anda"
+set "ANTHROPIC_API_KEY=jt-live-kunci-anda"
+set "ANTHROPIC_SMALL_FAST_MODEL=claude-haiku-4-5"
+set "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"${tail}`,
+        hint: "Variabel berlaku untuk sesi CMD aktif (bungkus tanda kutip agar aman di Windows CMD).",
       };
     case "macos":
       return {
         shell: "macOS Terminal (zsh) — Claude Code CLI",
-        code: `export ANTHROPIC_BASE_URL="${origin}"\nexport ANTHROPIC_API_KEY="jt-live-kunci-anda"${tail}`,
+        code: `export ANTHROPIC_BASE_URL="${origin}"\nexport ANTHROPIC_AUTH_TOKEN="jt-live-kunci-anda"\nexport ANTHROPIC_API_KEY="jt-live-kunci-anda"\nexport ANTHROPIC_SMALL_FAST_MODEL="claude-haiku-4-5"\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"${tail}`,
         hint: "Simpan permanen di ~/.zshrc lalu muat ulang dengan perintah source ~/.zshrc.",
       };
     default:
       return {
         shell: "Linux Terminal (bash) — Claude Code CLI",
-        code: `export ANTHROPIC_BASE_URL="${origin}"\nexport ANTHROPIC_API_KEY="jt-live-kunci-anda"${tail}`,
+        code: `export ANTHROPIC_BASE_URL="${origin}"\nexport ANTHROPIC_AUTH_TOKEN="jt-live-kunci-anda"\nexport ANTHROPIC_API_KEY="jt-live-kunci-anda"\nexport ANTHROPIC_SMALL_FAST_MODEL="claude-haiku-4-5"\nexport CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"${tail}`,
         hint: "Simpan permanen di ~/.bashrc lalu muat ulang dengan perintah source ~/.bashrc.",
       };
   }
@@ -58,7 +64,7 @@ function buildPythonOsMeta(os: OsId): { header: string; envComment: string; hint
     case "windows-cmd":
       return {
         header: "main.py · Windows CMD",
-        envComment: "# Instalasi: pip install openai  |  set JURAGAN_API_KEY=jt-live-kunci-anda",
+        envComment: '# Instalasi: pip install openai  |  set "JURAGAN_API_KEY=jt-live-kunci-anda"',
         hint: "Windows CMD: jalankan pip install openai lalu python main.py.",
       };
     case "macos":

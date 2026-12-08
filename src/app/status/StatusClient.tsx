@@ -111,8 +111,8 @@ export function StatusClient() {
 
   const services = [
     {
-      name: "Universal AI Gateway (/v1/chat/completions, /v1/messages, /v1beta)",
-      desc: "Proxy inferensi multi-AI kompatibel OpenAI, Anthropic & Gemini Native dengan SSE streaming",
+      name: "Universal AI Gateway (/v1/chat/completions, /v1/responses, /v1/messages, /v1beta)",
+      desc: "Proxy inferensi multi-AI kompatibel OpenAI (Chat + Responses), Anthropic (Messages + count_tokens) & Gemini Native dengan SSE streaming",
       status: "operational",
       statusText: "Operasional Normal",
       latency: `${health.latencyMs}ms`,

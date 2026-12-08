@@ -13,7 +13,9 @@ import { GATEWAY_BASE_URL, GATEWAY_ORIGIN, modelsCatalog } from "@/data/catalog"
 import { ProofUploadDropzone } from "@/components/portal/ProofUploadDropzone";
 import { InvoiceDocument } from "@/components/portal/InvoiceDocument";
 import { KeyQuickStartWorkbench } from "@/components/portal/KeyQuickStartWorkbench";
+import { Icon } from "@/components/ui/Icon";
 import { DashboardPageSkeleton, MicroSpinner } from "@/components/ui/LoadingPrimitives";
+import { LogoutConfirmModal } from "@/components/ui/LogoutConfirmModal";
 
 const POPULAR_MODEL_IDS = [
   "claude-fable-5-2",
@@ -75,7 +77,7 @@ function PaymentDestinationBox({
   const vaList = dest.vaOptions ?? [];
   const activeVa = vaList.find((v) => v.id === selectedVaId) ?? vaList[0];
 
-  const displayedCodeLabel = activeVa ? `${activeVa.bank} — No. Tujuan` : dest.codeLabel;
+  const displayedCodeLabel = activeVa ? `${activeVa.bank} · No. Tujuan` : dest.codeLabel;
   const displayedCodeValue = activeVa ? activeVa.vaNumber : dest.codeValue;
   const displayedHint = activeVa ? activeVa.note : dest.hint;
 
@@ -166,7 +168,7 @@ function PaymentDestinationBox({
               className="usr-mini-copy-btn"
               onClick={() => onCopy("pay-code", displayedCodeValue)}
             >
-              {copiedTag === "pay-code" ? "Tersalin ✓" : "Salin"}
+              {copiedTag === "pay-code" ? "Tersalin" : "Salin"}
             </button>
           </div>
         </div>
@@ -182,7 +184,7 @@ function PaymentDestinationBox({
               className="usr-mini-copy-btn"
               onClick={() => onCopy("pay-amount", String(safeAmount))}
             >
-              {copiedTag === "pay-amount" ? "Tersalin ✓" : "Salin"}
+              {copiedTag === "pay-amount" ? "Tersalin" : "Salin"}
             </button>
           </div>
         </div>
@@ -209,7 +211,7 @@ function PaymentDestinationBox({
                 onClick={() => setQrisZoomOpen(false)}
                 aria-label="Tutup pratinjau QRIS"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -294,7 +296,7 @@ function QuickStartIntegrationPanel({
               className="usr-mini-copy-btn"
               onClick={() => onCopy(`${scopeId}-url`, GATEWAY_BASE_URL)}
             >
-              {copiedTag === `${scopeId}-url` ? "Tersalin ✓" : "Salin URL"}
+              {copiedTag === `${scopeId}-url` ? "Tersalin" : "Salin URL"}
             </button>
           </div>
         </div>
@@ -308,7 +310,7 @@ function QuickStartIntegrationPanel({
               className="usr-mini-copy-btn"
               onClick={() => onCopy(`${scopeId}-model`, modelId)}
             >
-              {copiedTag === `${scopeId}-model` ? "Tersalin ✓" : "Salin Model"}
+              {copiedTag === `${scopeId}-model` ? "Tersalin" : "Salin Model"}
             </button>
           </div>
         </div>
@@ -324,7 +326,7 @@ function QuickStartIntegrationPanel({
               className="usr-mini-copy-btn"
               onClick={() => onCopy(`${scopeId}-cli`, cliSnippet)}
             >
-              {copiedTag === `${scopeId}-cli` ? "Tersalin ✓" : "Salin"}
+              {copiedTag === `${scopeId}-cli` ? "Tersalin" : "Salin"}
             </button>
           </div>
         </div>
@@ -358,7 +360,7 @@ const formatIdr = (val: number) =>
   }).format(val || 0);
 
 const formatDate = (iso?: string) => {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Intl.DateTimeFormat("id-ID", {
       day: "2-digit",
@@ -384,6 +386,7 @@ export function UserDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [activeNav, setActiveNav] = useState<"overview" | "keys" | "usage" | "orders">("overview");
   const [scrolled, setScrolled] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -1178,7 +1181,10 @@ export function UserDashboardClient() {
                     type="button"
                     role="menuitem"
                     className="usr-profile-dd-item is-danger"
-                    onClick={handleLogout}
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setLogoutConfirmOpen(true);
+                    }}
                     disabled={loggingOut}
                   >
                     <span className="usr-dd-icon is-danger" aria-hidden="true">
@@ -1269,22 +1275,22 @@ export function UserDashboardClient() {
                 onClick={() => setMobileNavOpen(false)}
               >
                 <span>Buka Admin Panel</span>
-                <span>↗</span>
               </Link>
             )}
             <Link href="/docs" className="usr-drawer-item" onClick={() => setMobileNavOpen(false)}>
               <span>Panduan API</span>
-              <span>↗</span>
             </Link>
             <Link href="/" className="usr-drawer-item" onClick={() => setMobileNavOpen(false)}>
               <span>Beranda</span>
-              <span>↗</span>
             </Link>
             <div className="usr-drawer-sep" />
             <button
               type="button"
               className="usr-drawer-item is-danger"
-              onClick={handleLogout}
+              onClick={() => {
+                setMobileNavOpen(false);
+                setLogoutConfirmOpen(true);
+              }}
               disabled={loggingOut}
               aria-busy={loggingOut}
             >
@@ -1297,8 +1303,17 @@ export function UserDashboardClient() {
 
       <main className="jt-user-container jt-page-enter">
         {toast && (
-          <div className={`jt-alert ${toast.type}`} role="status">
-            {toast.text}
+          <div className={`jt-floating-toast is-${toast.type}`} role="status" aria-live="polite">
+            <span className="jt-floating-toast-dot" aria-hidden="true" />
+            <span>{toast.text}</span>
+            <button
+              type="button"
+              className="jt-floating-toast-close"
+              onClick={() => setToast(null)}
+              aria-label="Tutup notifikasi"
+            >
+              <Icon name="close" size={12} />
+            </button>
           </div>
         )}
 
@@ -1337,7 +1352,7 @@ export function UserDashboardClient() {
               className="jt-btn-primary-solid"
               onClick={() => setOrderOpen(true)}
             >
-              + Ajukan Pesanan Token
+              + Pesanan Baru
             </button>
           </div>
         </div>
@@ -1400,9 +1415,9 @@ export function UserDashboardClient() {
                       <span className="usr-reveal-pill">SIAP DIGUNAKAN · TAMPIL SEKALI</span>
                       <span className="usr-invoice-pill">{ord.id}</span>
                     </div>
-                    <h2>Universal API Key Anda Sudah Aktif!</h2>
+                    <h2>Universal API Key Anda Sudah Aktif</h2>
                     <p>
-                      Klik <strong>Show full key</strong> untuk membuka kunci utuh sekaligus mengisi otomatis seluruh contoh kode CLI &amp; SDK di bawah ini agar tinggal Copy &amp; Paste.
+                      Klik <strong>Tampilkan</strong> untuk melihat kunci utuh dan menyalin konfigurasi siap pakai.
                     </p>
                   </div>
                 </div>
@@ -1417,7 +1432,7 @@ export function UserDashboardClient() {
 
                 <div className="usr-reveal-foot">
                   <span>
-                    Demi keamanan akun, API Key utuh hanya ditampilkan satu kali di portal setelah pesanan disetujui.
+                    Kunci utuh hanya ditampilkan satu kali di portal demi keamanan akun.
                   </span>
                   <button
                     type="button"
@@ -1429,8 +1444,8 @@ export function UserDashboardClient() {
                     {dismissingOrderId === ord.id && <MicroSpinner />}
                     <span>
                       {dismissingOrderId === ord.id
-                        ? "Menyimpan konfirmasi..."
-                        : "Saya Sudah Simpan API Key Ini ✓"}
+                        ? "Menyimpan..."
+                        : "Selesai"}
                     </span>
                   </button>
                 </div>
@@ -1447,11 +1462,11 @@ export function UserDashboardClient() {
                 <span className="usr-count-pill">{data.keys.length} kunci</span>
               </div>
               <span className="jt-cell-muted">
-                Satu kunci untuk mengakses OpenAI, Claude, Gemini, DeepSeek, Qwen, dan ekosistem model AI lainnya.
+                Satu kunci untuk semua model AI di gateway.
               </span>
             </div>
             <Link href="/docs" className="jt-btn-secondary-clean">
-              Panduan Integrasi ↗
+              Panduan API
             </Link>
           </div>
 
@@ -1464,7 +1479,7 @@ export function UserDashboardClient() {
                     API Key Baru Siap Digunakan (Saldo {formatIdr(rotatedResult.balanceIdr)})
                   </h3>
                   <p>
-                    Kunci lama (<code>{rotatedResult.oldMasked}</code>) sudah dinonaktifkan permanen. Klik <strong>Show full key</strong> untuk membuka kunci baru dan menyisipkannya otomatis ke contoh kode siap copas di bawah.
+                    Kunci lama (<code>{rotatedResult.oldMasked}</code>) dinonaktifkan permanen. Klik <strong>Tampilkan</strong> untuk melihat kunci baru.
                   </p>
                 </div>
               </div>
@@ -1476,13 +1491,13 @@ export function UserDashboardClient() {
                 onKeyCopied={(msg) => showToast("success", msg)}
               />
               <div className="usr-reveal-foot">
-                <span>Pastikan konfigurasi `.env` / IDE Anda sudah diganti ke kunci baru.</span>
+                <span>Pastikan konfigurasi `.env` atau IDE sudah diganti ke kunci baru.</span>
                 <button
                   type="button"
                   className="jt-btn-secondary-clean"
                   onClick={() => setRotatedResult(null)}
                 >
-                  Saya Sudah Menyimpan Kunci Ini
+                  Tutup
                 </button>
               </div>
             </div>
@@ -1766,7 +1781,7 @@ export function UserDashboardClient() {
                           className="jt-btn-secondary-clean"
                           onClick={() => openOrderModal(ord)}
                         >
-                          {ord.paymentProofUrl ? "Invoice & SS ✓" : "Invoice / Upload SS"}
+                          {ord.paymentProofUrl ? "Invoice" : "Upload Bukti"}
                         </button>
                       </td>
                     </tr>
@@ -1804,7 +1819,7 @@ export function UserDashboardClient() {
                 onClick={() => setProfileModalOpen(false)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
 
@@ -1934,7 +1949,7 @@ export function UserDashboardClient() {
                     aria-busy={savingProfile}
                   >
                     {savingProfile && <MicroSpinner />}
-                    <span>{savingProfile ? "Menyimpan..." : "Simpan Perubahan"}</span>
+                    <span>{savingProfile ? "Menyimpan..." : "Simpan"}</span>
                   </button>
                 </div>
               </form>
@@ -2008,7 +2023,7 @@ export function UserDashboardClient() {
                     aria-busy={savingPassword}
                   >
                     {savingPassword && <MicroSpinner />}
-                    <span>{savingPassword ? "Memperbarui..." : "Perbarui Kata Sandi"}</span>
+                    <span>{savingPassword ? "Memperbarui..." : "Simpan Sandi"}</span>
                   </button>
                 </div>
               </form>
@@ -2037,7 +2052,7 @@ export function UserDashboardClient() {
                 onClick={() => setOrderOpen(false)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
             <form onSubmit={handleCreateOrder}>
@@ -2112,7 +2127,7 @@ export function UserDashboardClient() {
                     }
                   }}
                 >
-                  <option value="standard">Standard (Developer / Mandiri — Fleksibel)</option>
+                  <option value="standard">Standard (Developer / Mandiri)</option>
                   <option value="enterprise">Enterprise B2B (PT Rejeki Digital Cemerlang · Faktur Pajak)</option>
                 </select>
               </div>
@@ -2279,7 +2294,7 @@ export function UserDashboardClient() {
               <ProofUploadDropzone
                 value={proofUrl}
                 fileName={proofName}
-                label="Upload Screenshot Pembayaran (Opsional — atau upload menyusul via Invoice)"
+                label="Upload Bukti Pembayaran (Opsional, bisa menyusul di Invoice)"
                 onChange={({ url, fileName }) => {
                   setProofUrl(url ?? undefined);
                   setProofName(fileName);
@@ -2300,7 +2315,7 @@ export function UserDashboardClient() {
                   aria-busy={submitting}
                 >
                   {submitting && <MicroSpinner />}
-                  <span>{submitting ? "Mengirim..." : "Kirim Pesanan ke Admin"}</span>
+                  <span>{submitting ? "Mengirim..." : "Buat Pesanan"}</span>
                 </button>
               </div>
             </form>
@@ -2328,7 +2343,7 @@ export function UserDashboardClient() {
                 onClick={() => setInspectOrderId(null)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
 
@@ -2422,7 +2437,7 @@ export function UserDashboardClient() {
                     aria-busy={savingProof}
                   >
                     {savingProof && <MicroSpinner />}
-                    <span>{savingProof ? "Mengirim..." : "Kirim Bukti ke Admin"}</span>
+                    <span>{savingProof ? "Mengirim..." : "Kirim Bukti"}</span>
                   </button>
                 </div>
               </form>
@@ -2451,7 +2466,7 @@ export function UserDashboardClient() {
                 onClick={() => setGuideKey(null)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
             <div className="usr-universal-banner">
@@ -2470,14 +2485,14 @@ export function UserDashboardClient() {
             />
             <div className="jt-modal-foot">
               <Link href="/docs" className="jt-btn-secondary-clean">
-                Dokumentasi Lengkap ↗
+                Dokumentasi API
               </Link>
               <button
                 type="button"
                 className="jt-btn-primary-solid"
                 onClick={() => setGuideKey(null)}
               >
-                Tutup Panduan
+                Tutup
               </button>
             </div>
           </div>
@@ -2510,7 +2525,7 @@ export function UserDashboardClient() {
                 onClick={() => !keyActionLoading && setKeyActionConfirm(null)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
 
@@ -2551,14 +2566,22 @@ export function UserDashboardClient() {
                   {keyActionLoading
                     ? "Memproses..."
                     : keyActionConfirm.action === "rotate"
-                    ? "Ya, Rotasi & Terbitkan Key Baru"
-                    : "Ya, Cabut Key Permanen"}
+                    ? "Rotasi Kunci"
+                    : "Cabut Kunci"}
                 </span>
               </button>
             </div>
           </div>
         </div>
       )}
+
+      <LogoutConfirmModal
+        open={logoutConfirmOpen}
+        loading={loggingOut}
+        userEmail={data.user.email}
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

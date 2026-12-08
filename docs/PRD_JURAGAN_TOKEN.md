@@ -1,8 +1,8 @@
 # Product Requirement Document (PRD): Juragantoken
 
-**Versi Dokumen:** 4.6.2  
-**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Enterprise B2B, Live Forex Sync & Production Hardened  
-**Tanggal Pembaruan:** 7 Desember 2026  
+**Versi Dokumen:** 4.6.3  
+**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Full Codex `/v1/responses` & Claude Code Compatibility, Enterprise B2B, Live Forex Sync & Production Hardened  
+**Tanggal Pembaruan:** 8 Desember 2026  
 **Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud, Netlify Hosting)  
 **Entitas Resmi:** PT Rejeki Digital Cemerlang  
 **Domain Hosting Produksi:** `https://juragan-token-web.netlify.app` *(Upstream AI Engine: `https://api.tokotokenai.com`)*  
@@ -614,7 +614,8 @@ Berdasarkan dokumentasi resmi `api.tokotokenai.com`:
 3. **Format Endpoint & Header Resmi Upstream:**
    - Autentikasi standar: `Authorization: Bearer <UPSTREAM_ENGINE_KEY>`
    - **OpenAI Compatible:** `POST https://api.tokotokenai.com/v1/chat/completions` *(sudah cocok)*
-   - **Anthropic Messages (Claude Code CLI):** `POST https://api.tokotokenai.com/v1/messages` *(sudah cocok)*
+   - **OpenAI Responses API (Codex CLI):** `POST https://api.tokotokenai.com/v1/responses` *(sudah cocok — ditambahkan pada `v4.6.3`)*
+   - **Anthropic Messages & Token Counting (Claude Code CLI):** `POST https://api.tokotokenai.com/v1/messages` dan `POST https://api.tokotokenai.com/v1/messages/count_tokens` *(diteruskan dengan header `anthropic-beta` & query `?beta=true`, ditambah failover opsional `ANTHROPIC_BACKUP_BASE_URL` / `ANTHROPIC_BACKUP_API_KEY` pada `v4.6.3`)*
    - **Gemini Native:** `POST https://api.tokotokenai.com/v1beta/models/{model}:{action}` *(di root domain tanpa awalan `/v1` ganda)*
 
 ### 15.3 Status Pekerjaan Kode Lokal (`v4.4.2`) Sebelum Deploy Produksi
@@ -703,7 +704,7 @@ Untuk menggantikan teks memuat statis dan memberikan umpan balik visual kelas fi
 
 ---
 
-## 19. Struktur Folder Proyek (`v4.6.2`)
+## 19. Struktur Folder Proyek (`v4.6.3`)
 
 ```text
 juragan-token-web/
@@ -761,7 +762,7 @@ juragan-token-web/
 │   │   ├── modals/                               # PaymentModal, ModelDetailModal, TokenBalanceModal, CurrencyRateModal
 │   │   ├── portal/                               # InvoiceDocument, KeyQuickStartWorkbench, ProofUploadDropzone
 │   │   ├── sections/                             # SavingsCalculator, SetupGuides
-│   │   └── ui/                                   # LoadingPrimitives (Skeleton & MicroSpinner), NavigationProgressBar, Icon, ProviderLogo
+│   │   └── ui/                                   # LoadingPrimitives (Skeleton & MicroSpinner), NavigationProgressBar, LogoutConfirmModal, Icon, ProviderLogo
 │   │
 │   └── app/                                      # Next.js 16 App Router (Halaman, Loading Boundaries & API)
 │       ├── layout.tsx, globals.css               # Root layout, NavigationProgressBar & keyframe animasi global
@@ -781,7 +782,7 @@ juragan-token-web/
 │           ├── orders/{route.ts,[id]/route.ts,[id]/confirm/route.ts}
 │           ├── payment/channels/                 # Daftar kanal pembayaran manual aktif berbasis env
 │           ├── keys/check/, models/sync/, supabase/status/, test-email/, webhooks/payment/
-│           ├── v1/{chat/completions,messages,models}/
+│           ├── v1/{chat/completions,responses,messages,messages/count_tokens,models}/
 │           └── v1beta/models/[...slug]/
 │
 └── supabase/                                     # Skema PostgreSQL, RLS & Stored Procedure Atomik
@@ -789,4 +790,30 @@ juragan-token-web/
     ├── seed.sql                                  # Data awal opsional pengujian
     └── migrations/                               # 8 berkas migrasi inkremental (20261102 – 20261202)
 ```
+
+---
+
+## 20. Pembaruan `v4.6.3` — Dukungan Penuh OpenAI Codex CLI (`/v1/responses`), Kompatibilitas Protokol Claude Code CLI, Failover Backup Anthropic & Pemolesan Portal Lokal
+
+Pembaruan ini mencakup peningkatan protokol gateway untuk agen terminal modern (*Codex CLI* & *Claude Code CLI*) serta paket pemolesan antarmuka/alur portal lokal:
+
+1. **Endpoint OpenAI Responses API Penuh untuk Codex CLI (`src/app/api/v1/responses/route.ts` + rewrite `/responses`):**
+   - Mendukung langsung spesifikasi `wire_api = "responses"` pada OpenAI Codex CLI (`codex-cli 0.163.0+`), termasuk parameter `input`, `instructions`, `reasoning`, `tools`, `tool_choice`, `previous_response_id`, `max_output_tokens`, serta streaming SSE `response.output_text.delta` / `response.completed` pass-through tanpa memutus koneksi di tengah generasi.
+   - Menggunakan helper `estimateResponsesInputTokens()` dan `resolveResponsesUpstreamModel()` agar model bertipe eksklusif `openai-response` seperti `gpt-6.1-sol` diarahkan tepat ke upstream serta dipotong saldo IDR secara real-time berdasarkan kurs USD/IDR aktif (`x-juragan-usd-rate`).
+
+2. **Kompatibilitas Penuh Claude Code CLI (`/v1/messages/count_tokens` + Upgrade `/v1/messages` + Jalur Failover Cadangan):**
+   - **Endpoint Gratis Pra-Request [`POST /api/v1/messages/count_tokens`](../src/app/api/v1/messages/count_tokens/route.ts) (+ rewrite `/messages/count_tokens`):** Meneruskan permintaan penghitungan token ke upstream primer atau backup dengan fallback estimasi lokal (`estimateAnthropicRequestTokens()`) sehingga fitur *context window tracking* & *compaction* pada Claude Code CLI selalu mengembalikan HTTP `200` tanpa memotong saldo IDR.
+   - **Upgrade [`POST /api/v1/messages`](../src/app/api/v1/messages/route.ts):** Meneruskan header `anthropic-beta` & query string `?beta=true`, memperbesar kapasitas riwayat percakapan agen hingga **600 pesan** & `max_tokens` hingga **64.000**, menaikkan anggaran *timeout* TTFB percobaan utama menjadi **`20–24 detik`** (total anggaran **`25 detik`**), menerapkan *line-buffered SSE parser* dengan pembebanan token prompt cache akurat (`calculateAnthropicBilledInputTokens()` untuk `cache_creation_input_tokens` `1,25×` dan `cache_read_input_tokens` `0,10×`), serta menambahkan alias otomatis model helper internal Claude Code (`claude-3-5-haiku-*`, `claude-sonnet-4-5-*`, `claude-3-7-sonnet-*`, `claude-opus-4-*`) di [`src/lib/gateway.ts`](../src/lib/gateway.ts).
+   - **Failover Backup Provider Anthropic Opsional (`getAnthropicBackupConfig()`):** Mendukung variabel env `ANTHROPIC_BACKUP_BASE_URL`, `ANTHROPIC_BACKUP_API_KEY`, dan `ANTHROPIC_BACKUP_MODEL` di `.env.example` sehingga apabila pool `claude-*` upstream utama mengembalikan `503`/`504`/`429`, gateway secara transparan mengalihkan request ke provider cadangan (terlacak lewat header `x-juragan-upstream-route: anthropic-backup`).
+
+3. **Pembaruan Panduan CLI, `/docs`, `/status` & Pemolesan Portal Lokal Pra-Commit:**
+   - Memperbarui [`KeyQuickStartWorkbench.tsx`](../src/components/portal/KeyQuickStartWorkbench.tsx), [`DocsClient.tsx`](../src/app/docs/DocsClient.tsx), [`SetupGuides.tsx`](../src/components/sections/SetupGuides.tsx), dan [`StatusClient.tsx`](../src/app/status/StatusClient.tsx) agar snippet **Claude Code CLI** menyertakan `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_SMALL_FAST_MODEL="claude-haiku-4-5"`, dan `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"` dengan sintaks aman Windows PowerShell/CMD (tanpa `< >`), sekaligus mendokumentasikan `/v1/responses` dan `/v1/messages/count_tokens`.
+   - Mencakup pemolesan portal lokal sebelumnya dalam pohon kerja yang sama: validasi & one-time reveal penerbitan key Admin ([`AdminDashboardClient.tsx`](../src/app/admin/AdminDashboardClient.tsx), perbaikan FK `keys_order_id_fkey` di [`supabase-sync.ts`](../src/lib/supabase-sync.ts) dan guard RPC `deductKeyBalance` di [`gateway.ts`](../src/lib/gateway.ts)), modal konfirmasi keluar ([`LogoutConfirmModal.tsx`](../src/components/ui/LogoutConfirmModal.tsx)), tombol uji koneksi gateway 1-klik, serta perbaikan kontras tombol reveal & konsistensi UI/UX `DESIGN.md` pada [`portal.css`](../src/app/portal.css).
+4. **Hasil Verifikasi Pra-Deploy Lokal `v4.6.3` (8 Desember 2026):**
+   - `tsc --noEmit` (`0` error), `eslint` (`0` error pada seluruh berkas modifikasi), `npm run build` (**`45/45`** halaman statis + rute dinamis `ƒ /api/v1/responses` & `ƒ /api/v1/messages/count_tokens` sukses).
+   - `scripts/security-audit.cjs` (**`0`** secret bocor pada HTML awal & `12` client JS chunks) dan `scripts/test-errors.cjs` (**`13/13 PASS`**), beserta smoke test rute produksi lokal (`OPTIONS /v1/responses` `204`, `POST /v1/responses` & `/responses` `401`, `POST /v1/messages/count_tokens` & `/messages/count_tokens` `401`, `POST /v1/messages` `401`, halaman utama `200`).
+5. **Roadmap `v5.0` (Enterprise B2B Auth Scale-Up):**
+   - Untuk fase `v4.6.x` Go-Live, dipertahankan arsitektur **Supabase Auth + HTTPS REST** yang sudah teruji & optimal untuk batas koneksi Netlify Free serverless tanpa *cold start* TCP pool PostgreSQL.
+   - Pada fase `v5.0` (saat klien PT membutuhkan multi-user per organisasi, 2FA/Passkey, dan manajemen sesi per perangkat), direncanakan evaluasi adopsi **Better Auth (`better-auth/better-auth`)** melalui Supabase Supavisor Transaction Pooler (`:6543`) khusus untuk lapisan Identitas/Organisasi/Sesi, sambil tetap mempertahankan 100% mesin API Key (`jt-live-...`), kurs USD/IDR, dan billing IDR atomik Juragan Token.
+
 

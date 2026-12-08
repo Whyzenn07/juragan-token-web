@@ -944,8 +944,20 @@ export async function adminProvisionKeyForGmail(input: {
   department?: string;
   allowedIps?: string[] | string;
   sendEmail?: boolean;
+  issueReason?: string;
+  requireRegisteredUser?: boolean;
   admin: UserProfile;
-}): Promise<{ ok: true; key: KeyRecord; plaintextKey: string; maskedKey: string } | { ok: false; status: number; error: string }> {
+}): Promise<
+  | {
+      ok: true;
+      key: KeyRecord;
+      plaintextKey: string;
+      maskedKey: string;
+      ownerName: string;
+      emailSent: boolean;
+    }
+  | { ok: false; status: number; error: string }
+> {
   const email = input.userEmail.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { ok: false, status: 400, error: "Format akun email Gmail tidak valid." };
@@ -955,8 +967,31 @@ export async function adminProvisionKeyForGmail(input: {
     return { ok: false, status: 400, error: "Nominal saldo harus antara Rp 0 hingga Rp 100.000.000." };
   }
 
+  const issueReason = (input.issueReason ?? "").trim();
+  if (input.requireRegisteredUser && issueReason.length < 4) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Alasan / referensi penerbitan wajib diisi (minimal 4 karakter).",
+    };
+  }
+  if (input.requireRegisteredUser && balanceIdr < 1000) {
+    return {
+      ok: false,
+      status: 400,
+      error: "Saldo awal minimal Rp 1.000 untuk menerbitkan API Key aktif.",
+    };
+  }
+
   const profiles = await listAllProfiles();
   const owner = profiles.find((p) => p.email.toLowerCase() === email);
+  if (input.requireRegisteredUser && !owner) {
+    return {
+      ok: false,
+      status: 400,
+      error: `Akun ${email} belum terdaftar di portal. Minta pengguna mendaftar terlebih dahulu di /signup.`,
+    };
+  }
 
   const plaintextKey = generateApiKey();
   const hash = sha256(plaintextKey);
@@ -964,6 +999,7 @@ export async function adminProvisionKeyForGmail(input: {
 
   const planName = (input.planName?.trim() || "API Key Terintegrasi Admin").slice(0, 80);
   const label = (input.label?.trim() || "Virtual Key Utama").slice(0, 60);
+  const ownerName = owner?.fullName || email.split("@")[0] || "Pengguna";
 
   const record: KeyRecord = {
     hash,
@@ -989,16 +1025,18 @@ export async function adminProvisionKeyForGmail(input: {
   });
   await syncKeyToSupabase(record);
 
+  let emailSent = false;
   if (input.sendEmail) {
-    await sendReceiptEmail({
+    const emailRes = await sendReceiptEmail({
       customerEmail: email,
-      customerName: owner?.fullName || email.split("@")[0] || "Pengguna",
+      customerName: ownerName,
       invoiceId: record.orderId,
       packageName: `${planName} (${label})`,
       priceIdr: balanceIdr,
       paymentMethod: "Integrasi Langsung Admin",
       apiKey: plaintextKey,
-    }).catch(() => undefined);
+    }).catch(() => null);
+    emailSent = Boolean(emailRes && emailRes.status === "sent");
   }
 
   await recordAdminAudit({
@@ -1006,10 +1044,17 @@ export async function adminProvisionKeyForGmail(input: {
     action: "key.provision_gmail",
     targetType: "key",
     targetId: record.last4,
-    details: { userEmail: email, label, balanceIdr, sendEmail: Boolean(input.sendEmail) },
+    details: {
+      userEmail: email,
+      label,
+      balanceIdr,
+      sendEmail: Boolean(input.sendEmail),
+      emailSent,
+      issueReason: issueReason || undefined,
+    },
   });
 
-  return { ok: true, key: record, plaintextKey, maskedKey: maskKey(plaintextKey) };
+  return { ok: true, key: record, plaintextKey, maskedKey: maskKey(plaintextKey), ownerName, emailSent };
 }
 
 export async function adminControlKey(input: {

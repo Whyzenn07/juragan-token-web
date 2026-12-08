@@ -92,7 +92,7 @@ function osEnvSetupComment(
     case "windows-ps":
       return `${commentPrefix} PowerShell: $env:${varName}="${keyPlaceholder}"`;
     case "windows-cmd":
-      return `${commentPrefix} CMD: set ${varName}=${keyPlaceholder}`;
+      return `${commentPrefix} CMD: set "${varName}=${keyPlaceholder}"`;
     case "macos":
       return `${commentPrefix} macOS (zsh): export ${varName}="${keyPlaceholder}"`;
     default:
@@ -106,7 +106,7 @@ function buildSnippet(
   os: OsId,
   apiKeyText: string
 ): { title: string; lang: CodeLang; code: string; note: string } {
-  const keyVal = apiKeyText || "<YOUR_API_KEY>";
+  const keyVal = apiKeyText || "jt-live-GANTI_API_KEY_ANDA";
 
   if (tool === "claude") {
     switch (os) {
@@ -116,21 +116,27 @@ function buildSnippet(
           lang: "shell",
           code: `# Install sekali: npm install -g @anthropic-ai/claude-code
 $env:ANTHROPIC_BASE_URL = "${GATEWAY_ORIGIN}"
-$env:ANTHROPIC_API_KEY  = "${keyVal}"
+$env:ANTHROPIC_AUTH_TOKEN = "${keyVal}"
+$env:ANTHROPIC_API_KEY = "${keyVal}"
+$env:ANTHROPIC_SMALL_FAST_MODEL = "claude-haiku-4-5"
+$env:CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC = "1"
 
 claude --model ${model}`,
-          note: `Cukup copy & paste blok di atas ke PowerShell lalu Enter. Untuk simpan permanen: setx ANTHROPIC_BASE_URL "${GATEWAY_ORIGIN}".`,
+          note: `Cukup copy & paste blok di atas ke PowerShell lalu Enter (mendukung /v1/messages, count_tokens & anthropic-beta). Simpan permanen: setx ANTHROPIC_BASE_URL "${GATEWAY_ORIGIN}".`,
         };
       case "windows-cmd":
         return {
           title: "Command Prompt (CMD) — Claude Code CLI",
           lang: "shell",
           code: `rem Install sekali: npm install -g @anthropic-ai/claude-code
-set ANTHROPIC_BASE_URL=${GATEWAY_ORIGIN}
-set ANTHROPIC_API_KEY=${keyVal}
+set "ANTHROPIC_BASE_URL=${GATEWAY_ORIGIN}"
+set "ANTHROPIC_AUTH_TOKEN=${keyVal}"
+set "ANTHROPIC_API_KEY=${keyVal}"
+set "ANTHROPIC_SMALL_FAST_MODEL=claude-haiku-4-5"
+set "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
 
 claude --model ${model}`,
-          note: "Perintah `set` langsung aktif pada jendela CMD terbuka. Gunakan `setx` jika ingin menyimpan permanen.",
+          note: "Memakai tanda kutip agar bebas error karakter di CMD dan mengaktifkan endpoint Anthropic lengkap. Jika `claude` belum terinstall, pakai tab cURL untuk tes koneksi.",
         };
       case "macos":
         return {
@@ -138,10 +144,13 @@ claude --model ${model}`,
           lang: "shell",
           code: `# Install sekali: npm install -g @anthropic-ai/claude-code
 export ANTHROPIC_BASE_URL="${GATEWAY_ORIGIN}"
+export ANTHROPIC_AUTH_TOKEN="${keyVal}"
 export ANTHROPIC_API_KEY="${keyVal}"
+export ANTHROPIC_SMALL_FAST_MODEL="claude-haiku-4-5"
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"
 
 claude --model ${model}`,
-          note: "Simpan dua baris export di ~/.zshrc lalu jalankan `source ~/.zshrc` agar otomatis aktif setiap membuka Terminal.",
+          note: "Simpan variabel export di ~/.zshrc lalu jalankan `source ~/.zshrc` agar otomatis aktif setiap membuka Terminal.",
         };
       default:
         return {
@@ -149,10 +158,13 @@ claude --model ${model}`,
           lang: "shell",
           code: `# Install sekali: npm install -g @anthropic-ai/claude-code
 export ANTHROPIC_BASE_URL="${GATEWAY_ORIGIN}"
+export ANTHROPIC_AUTH_TOKEN="${keyVal}"
 export ANTHROPIC_API_KEY="${keyVal}"
+export ANTHROPIC_SMALL_FAST_MODEL="claude-haiku-4-5"
+export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC="1"
 
 claude --model ${model}`,
-          note: "Simpan dua baris export di ~/.bashrc lalu jalankan `source ~/.bashrc` agar permanen.",
+          note: "Simpan variabel export di ~/.bashrc lalu jalankan `source ~/.bashrc` agar permanen.",
         };
     }
   }
@@ -168,18 +180,18 @@ $env:OPENAI_BASE_URL = "${GATEWAY_BASE_URL}"
 $env:OPENAI_API_KEY  = "${keyVal}"
 
 codex --model ${model}`,
-          note: "Mendukung model GPT, Claude, DeepSeek, maupun Qwen langsung lewat 1 endpoint OpenAI-compatible.",
+          note: "Gateway mendukung penuh OpenAI Responses API (/v1/responses, wire_api = \"responses\" di ~/.codex/config.toml) maupun /v1/chat/completions.",
         };
       case "windows-cmd":
         return {
           title: "Command Prompt (CMD) — OpenAI Codex CLI",
           lang: "shell",
           code: `rem Install sekali: npm install -g @openai/codex
-set OPENAI_BASE_URL=${GATEWAY_BASE_URL}
-set OPENAI_API_KEY=${keyVal}
+set "OPENAI_BASE_URL=${GATEWAY_BASE_URL}"
+set "OPENAI_API_KEY=${keyVal}"
 
 codex --model ${model}`,
-          note: "Tempel seluruh perintah ke CMD lalu tekan Enter untuk menjalankan Codex CLI.",
+          note: "Tempel seluruh perintah ke CMD lalu tekan Enter untuk menjalankan Codex CLI via endpoint penuh /v1/responses.",
         };
       case "macos":
         return {
@@ -190,7 +202,7 @@ export OPENAI_BASE_URL="${GATEWAY_BASE_URL}"
 export OPENAI_API_KEY="${keyVal}"
 
 codex --model ${model}`,
-          note: "Dapat ditambahkan ke ~/.zshrc agar selalu aktif di sesi terminal baru.",
+          note: "Mendukung wire_api = \"responses\" pada ~/.codex/config.toml serta /v1/chat/completions.",
         };
       default:
         return {
@@ -201,7 +213,7 @@ export OPENAI_BASE_URL="${GATEWAY_BASE_URL}"
 export OPENAI_API_KEY="${keyVal}"
 
 codex --model ${model}`,
-          note: "Berfungsi di Linux bash/zsh maupun lingkungan container & WSL2.",
+          note: "Berfungsi di Linux bash/zsh maupun WSL2 melalui /v1/responses (Codex penuh) & /v1/chat/completions.",
         };
     }
   }
@@ -225,8 +237,8 @@ gemini -m ${geminiModel}`,
           title: "Command Prompt (CMD) — Google Gemini CLI",
           lang: "shell",
           code: `rem Install sekali: npm install -g @google/gemini-cli
-set GOOGLE_GEMINI_BASE_URL=${GATEWAY_ORIGIN}
-set GEMINI_API_KEY=${keyVal}
+set "GOOGLE_GEMINI_BASE_URL=${GATEWAY_ORIGIN}"
+set "GEMINI_API_KEY=${keyVal}"
 
 gemini -m ${geminiModel}`,
           note: "Tempel ke Command Prompt lalu Enter untuk mulai ngoding menggunakan Gemini CLI.",
@@ -262,28 +274,16 @@ gemini -m ${geminiModel}`,
         return {
           title: "PowerShell — cURL (curl.exe)",
           lang: "shell",
-          code: `$body = @'
-{
-  "model": "${model}",
-  "messages": [{ "role": "user", "content": "Tes koneksi Juragantoken" }]
-}
-'@
-
-curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" \`
-  -H "Content-Type: application/json" \`
-  -H "Authorization: Bearer ${keyVal}" \`
-  -d $body`,
-          note: "Memakai `curl.exe` agar tidak tertukar dengan alias `Invoke-WebRequest` bawaan Windows PowerShell.",
+          code: `$body = '{"model":"${model}","messages":[{"role":"user","content":"Tes koneksi Juragantoken"}]}'
+$body | curl.exe -sS -X POST "${GATEWAY_BASE_URL}/chat/completions" -H "Content-Type: application/json" -H "Authorization: Bearer ${keyVal}" --data-binary "@-"`,
+          note: "Memakai pipe --data-binary \"@-\" ke curl.exe agar JSON tidak terpotong di Windows PowerShell 5.1 & 7+.",
         };
       case "windows-cmd":
         return {
           title: "Command Prompt (CMD) — cURL",
           lang: "shell",
-          code: `curl.exe -X POST "${GATEWAY_BASE_URL}/chat/completions" ^
-  -H "Content-Type: application/json" ^
-  -H "Authorization: Bearer ${keyVal}" ^
-  -d "{ \\"model\\": \\"${model}\\", \\"messages\\": [{\\"role\\": \\"user\\", \\"content\\": \\"Tes koneksi Juragantoken\\"}] }"`,
-          note: "CMD memakai karakter `^` untuk baris baru dan backslash `\\\"` pada kutip JSON.",
+          code: `curl.exe -sS -X POST "${GATEWAY_BASE_URL}/chat/completions" -H "Content-Type: application/json" -H "Authorization: Bearer ${keyVal}" -d "{\\"model\\":\\"${model}\\",\\"messages\\":[{\\"role\\":\\"user\\",\\"content\\":\\"Tes koneksi Juragantoken\\"}]}"`,
+          note: "Perintah 1 baris siap tempel di Windows Command Prompt tanpa perlu install CLI tambahan.",
         };
       case "macos":
         return {
@@ -674,7 +674,7 @@ export function DocsClient() {
   const effectiveApiKey =
     showFullKey && userApiKey.trim()
       ? userApiKey.trim()
-      : "<YOUR_API_KEY>";
+      : "jt-live-GANTI_API_KEY_ANDA";
 
   const snippet = useMemo(
     () => (isCodeTool(tool) ? buildSnippet(tool, model, os, effectiveApiKey) : null),
@@ -1141,6 +1141,39 @@ export function DocsClient() {
                 </tbody>
               </table>
             </div>
+          </div>
+
+          <div className="dx-endpoint">
+            <div className="dx-endpoint-head">
+              <span className="dx-method post">POST</span>
+              <code>/v1/responses</code>
+            </div>
+            <p>
+              Endpoint OpenAI Responses API penuh untuk <strong>Codex CLI</strong> (<code>wire_api = &quot;responses&quot;</code>), mendukung{" "}
+              <code>input</code>, <code>instructions</code>, <code>reasoning</code>, <code>tools</code>,{" "}
+              <code>previous_response_id</code>, dan streaming SSE native.
+            </p>
+          </div>
+
+          <div className="dx-endpoint">
+            <div className="dx-endpoint-head">
+              <span className="dx-method post">POST</span>
+              <code>/v1/messages</code>
+            </div>
+            <p>
+              Endpoint Anthropic Messages Native untuk <strong>Claude Code CLI</strong> &amp; Anthropic SDK, meneruskan header{" "}
+              <code>anthropic-beta</code>, prompt caching, serta SSE streaming hingga 600 pesan percakapan.
+            </p>
+          </div>
+
+          <div className="dx-endpoint">
+            <div className="dx-endpoint-head">
+              <span className="dx-method post">POST</span>
+              <code>/v1/messages/count_tokens</code>
+            </div>
+            <p>
+              Menghitung perkiraan token konteks sebelum mengirim prompt di Claude Code CLI (gratis, tidak memotong saldo).
+            </p>
           </div>
 
           <div className="dx-endpoint">

@@ -34,6 +34,8 @@ export async function POST(req: NextRequest) {
     department?: string;
     allowedIps?: string[] | string;
     sendEmail?: boolean;
+    issueReason?: string;
+    requireRegisteredUser?: boolean;
   };
 
   const result = await adminProvisionKeyForGmail({
@@ -46,6 +48,8 @@ export async function POST(req: NextRequest) {
     department: body.department,
     allowedIps: body.allowedIps,
     sendEmail: Boolean(body.sendEmail),
+    issueReason: body.issueReason,
+    requireRegisteredUser: Boolean(body.requireRegisteredUser),
     admin: guard.session.user,
   });
 
@@ -58,5 +62,7 @@ export async function POST(req: NextRequest) {
     key: result.key,
     plaintextKey: result.plaintextKey,
     maskedKey: result.maskedKey,
+    ownerName: result.ownerName,
+    emailSent: result.emailSent,
   });
 }

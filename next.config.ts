@@ -30,8 +30,16 @@ const nextConfig: NextConfig = {
         destination: "/api/v1beta/:path*",
       },
       {
+        source: "/messages/count_tokens",
+        destination: "/api/v1/messages/count_tokens",
+      },
+      {
         source: "/messages",
         destination: "/api/v1/messages",
+      },
+      {
+        source: "/responses",
+        destination: "/api/v1/responses",
       },
       {
         source: "/chat/completions",

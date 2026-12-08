@@ -7,7 +7,9 @@ import type { EnrichedKey, EnrichedUser } from "@/lib/admin-service";
 import { Icon } from "@/components/ui/Icon";
 import { ProofUploadDropzone } from "@/components/portal/ProofUploadDropzone";
 import { InvoiceDocument } from "@/components/portal/InvoiceDocument";
+import { KeyQuickStartWorkbench } from "@/components/portal/KeyQuickStartWorkbench";
 import { AdminPageSkeleton, MicroSpinner } from "@/components/ui/LoadingPrimitives";
+import { LogoutConfirmModal } from "@/components/ui/LogoutConfirmModal";
 
 type AdminTab = "overview" | "orders" | "users-keys" | "audit";
 type OrderDrawerTab = "proof" | "invoice";
@@ -41,7 +43,7 @@ const formatIdr = (val: number) =>
   }).format(val || 0);
 
 const formatDate = (iso?: string) => {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Intl.DateTimeFormat("id-ID", {
       day: "2-digit",
@@ -105,6 +107,8 @@ function formatAuditChips(details: Record<string, unknown>): { key: string; valu
     previousStatus: "Sebelumnya",
     isTopUp: "Top-Up",
     sendEmail: "Kirim Email",
+    emailSent: "Email Terkirim",
+    issueReason: "Referensi",
     autoApprove: "Auto-Approve",
     role: "Role",
   };
@@ -178,6 +182,7 @@ export function AdminDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const [lastUpdatedAt, setLastUpdatedAt] = useState<string | null>(null);
   const [authError, setAuthError] = useState<string | null>(null);
   const [adminUser, setAdminUser] = useState<UserProfile | null>(null);
@@ -209,8 +214,13 @@ export function AdminDashboardClient() {
   // Action feedback & Inspector Drawer
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  const [revealedKey, setRevealedKey] = useState<{ key: string; email: string; context: string } | null>(null);
-  const [copiedReveal, setCopiedReveal] = useState(false);
+  const [revealedKey, setRevealedKey] = useState<{
+    key: string;
+    email: string;
+    context: string;
+    emailSent?: boolean;
+  } | null>(null);
+  const [revealAckChecked, setRevealAckChecked] = useState(false);
 
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
   const [drawerTab, setDrawerTab] = useState<OrderDrawerTab>("proof");
@@ -233,6 +243,9 @@ export function AdminDashboardClient() {
   const [provDept, setProvDept] = useState("");
   const [provIps, setProvIps] = useState("");
   const [provSendEmail, setProvSendEmail] = useState(true);
+  const [provReason, setProvReason] = useState("");
+  const [provConfirmChecked, setProvConfirmChecked] = useState(false);
+  const [provisionError, setProvisionError] = useState<string | null>(null);
 
   // Modal: IP Whitelist & Enterprise Tier Control
   const [ipTarget, setIpTarget] = useState<EnrichedKey | null>(null);
@@ -471,9 +484,11 @@ export function AdminDashboardClient() {
         return;
       }
       if (data.issuedKey) {
+        setRevealAckChecked(false);
         setRevealedKey({
           key: data.issuedKey,
           email: order.customerEmail,
+          emailSent: data.order?.emailStatus === "sent",
           context: `Pesanan ${order.id} disetujui & API Key terintegrasi ke akun Gmail pelanggan.`,
         });
       }
@@ -587,9 +602,11 @@ export function AdminDashboardClient() {
       setMoProofUrl(undefined);
       setMoProofName(undefined);
       if (data.issuedKey) {
+        setRevealAckChecked(false);
         setRevealedKey({
           key: data.issuedKey,
           email: data.order.customerEmail,
+          emailSent: data.order?.emailStatus === "sent",
           context: `Pesanan ${data.order.id} dibuat & langsung diaktifkan dengan API Key baru.`,
         });
       }
@@ -600,37 +617,77 @@ export function AdminDashboardClient() {
     }
   };
 
+  const openProvisionModal = (preferredEmail?: string) => {
+    const defaultCustomer =
+      preferredEmail ??
+      users.find((u) => u.role !== "admin")?.email ??
+      users[0]?.email ??
+      "";
+    setProvEmail(defaultCustomer);
+    setProvReason("");
+    setProvConfirmChecked(false);
+    setProvisionError(null);
+    setProvisionOpen(true);
+  };
+
   const handleProvisionKey = async (e: React.FormEvent) => {
     e.preventDefault();
+    setProvisionError(null);
+
+    const targetEmail = provEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(targetEmail)) {
+      setProvisionError("Masukkan email akun penerima yang valid.");
+      return;
+    }
+    const numericBalance = Math.round(Number(provBalance));
+    if (!Number.isFinite(numericBalance) || numericBalance < 1000) {
+      setProvisionError("Saldo awal minimal Rp 1.000 agar kunci siap digunakan.");
+      return;
+    }
+    if (provReason.trim().length < 4) {
+      setProvisionError("Referensi / alasan penerbitan wajib diisi (minimal 4 karakter).");
+      return;
+    }
+    if (!provConfirmChecked) {
+      setProvisionError("Centang konfirmasi keamanan 1x pemakaian sebelum menerbitkan API Key.");
+      return;
+    }
+
     setBusyId("provision-key");
     try {
       const res = await fetch("/api/admin/keys", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          userEmail: provEmail,
+          userEmail: targetEmail,
           label: provLabel,
           planName: provPlan,
-          balanceIdr: Number(provBalance),
+          balanceIdr: numericBalance,
           accountTier: provTier,
           companyName: provCompany,
           department: provDept,
           allowedIps: provIps,
           sendEmail: provSendEmail,
+          issueReason: provReason.trim(),
+          requireRegisteredUser: true,
         }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
-        showToast("error", data.error || "Gagal menerbitkan API Key.");
+        const msg = data.error || "Gagal menerbitkan API Key.";
+        setProvisionError(msg);
+        showToast("error", msg);
         return;
       }
       setProvisionOpen(false);
+      setRevealAckChecked(false);
       setRevealedKey({
         key: data.plaintextKey,
-        email: provEmail,
-        context: `API Key baru berhasil diintegrasikan ke akun Gmail ${provEmail}.`,
+        email: targetEmail,
+        emailSent: Boolean(data.emailSent),
+        context: `API Key baru berhasil diterbitkan untuk ${data.ownerName || targetEmail} (Ref: ${provReason.trim()}).`,
       });
-      showToast("success", `API Key baru diterbitkan untuk ${provEmail}.`);
+      showToast("success", `API Key baru diterbitkan untuk ${targetEmail}.`);
       await loadAll();
     } finally {
       setBusyId(null);
@@ -665,6 +722,7 @@ export function AdminDashboardClient() {
         return;
       }
       if (data.rotatedPlaintextKey) {
+        setRevealAckChecked(false);
         setRevealedKey({
           key: data.rotatedPlaintextKey,
           email: keyItem.ownerEmail,
@@ -911,7 +969,7 @@ export function AdminDashboardClient() {
             <button
               type="button"
               className="jt-btn-secondary-clean"
-              onClick={handleLogout}
+              onClick={() => setLogoutConfirmOpen(true)}
               disabled={loggingOut}
               aria-busy={loggingOut}
             >
@@ -925,8 +983,17 @@ export function AdminDashboardClient() {
       {/* Workspace Utama */}
       <main className="adm-main">
         {toast && (
-          <div className={`jt-alert ${toast.type}`} role="status">
-            {toast.text}
+          <div className={`jt-floating-toast is-${toast.type}`} role="status" aria-live="polite">
+            <span className="jt-floating-toast-dot" aria-hidden="true" />
+            <span>{toast.text}</span>
+            <button
+              type="button"
+              className="jt-floating-toast-close"
+              onClick={() => setToast(null)}
+              aria-label="Tutup notifikasi"
+            >
+              <Icon name="close" size={12} />
+            </button>
           </div>
         )}
 
@@ -988,10 +1055,7 @@ export function AdminDashboardClient() {
             <button
               type="button"
               className="jt-btn-primary-solid"
-              onClick={() => {
-                setProvEmail(users[0]?.email || "");
-                setProvisionOpen(true);
-              }}
+              onClick={() => openProvisionModal()}
             >
               + Terbitkan Key
             </button>
@@ -1053,7 +1117,7 @@ export function AdminDashboardClient() {
                   className="jt-btn-secondary-clean"
                   onClick={() => switchTab("orders")}
                 >
-                  Lihat Semua Pesanan →
+                  Lihat Semua
                 </button>
               </div>
 
@@ -1109,7 +1173,7 @@ export function AdminDashboardClient() {
                               >
                                 {/* eslint-disable-next-line @next/next/no-img-element */}
                                 <img src={ord.paymentProofUrl} alt="" className="adm-proof-mini-thumb" />
-                                <span>Lihat SS ✓</span>
+                                <span>Lihat Bukti</span>
                               </button>
                             ) : (
                               <button
@@ -1117,7 +1181,7 @@ export function AdminDashboardClient() {
                                 className="adm-proof-empty-btn"
                                 onClick={() => openOrderInspector(ord, "proof")}
                               >
-                                + Upload SS
+                                Upload Bukti
                               </button>
                             )}
                           </td>
@@ -1163,7 +1227,7 @@ export function AdminDashboardClient() {
                   className="jt-btn-secondary-clean"
                   onClick={() => switchTab("users-keys")}
                 >
-                  Kelola User &amp; Key →
+                  Kelola Key
                 </button>
               </div>
               <div className="adm-table-wrap">
@@ -1204,10 +1268,7 @@ export function AdminDashboardClient() {
                           <button
                             type="button"
                             className="adm-btn-xs"
-                            onClick={() => {
-                              setProvEmail(u.email);
-                              setProvisionOpen(true);
-                            }}
+                            onClick={() => openProvisionModal(u.email)}
                           >
                             + Terbitkan Key
                           </button>
@@ -1363,7 +1424,7 @@ export function AdminDashboardClient() {
                             >
                               {/* eslint-disable-next-line @next/next/no-img-element */}
                               <img src={ord.paymentProofUrl} alt="" className="adm-proof-mini-thumb" />
-                              <span>Lihat SS ✓</span>
+                              <span>Lihat Bukti</span>
                             </button>
                           ) : (
                             <button
@@ -1371,7 +1432,7 @@ export function AdminDashboardClient() {
                               className="adm-proof-empty-btn"
                               onClick={() => openOrderInspector(ord, "proof")}
                             >
-                              + Upload SS
+                              Upload Bukti
                             </button>
                           )}
                         </td>
@@ -1726,10 +1787,7 @@ export function AdminDashboardClient() {
                             <button
                               type="button"
                               className="adm-btn-xs is-primary"
-                              onClick={() => {
-                                setProvEmail(u.email);
-                                setProvisionOpen(true);
-                              }}
+                              onClick={() => openProvisionModal(u.email)}
                             >
                               + Terbitkan Key
                             </button>
@@ -1824,7 +1882,7 @@ export function AdminDashboardClient() {
                           </td>
                           <td>
                             {chips.length === 0 ? (
-                              <span className="adm-sub-line">—</span>
+                              <span className="adm-sub-line">-</span>
                             ) : (
                               <div className="adm-audit-chips">
                                 {chips.map((c) => (
@@ -1965,7 +2023,7 @@ export function AdminDashboardClient() {
                 aria-label="Tutup inspector"
                 onClick={() => setSelectedOrderId(null)}
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
 
@@ -1977,8 +2035,8 @@ export function AdminDashboardClient() {
                 className={`adm-drawer-tab ${drawerTab === "proof" ? "is-active" : ""}`}
                 onClick={() => setDrawerTab("proof")}
               >
-                <span>Bukti Pembayaran (SS)</span>
-                {selectedOrder.paymentProofUrl && <span className="adm-nav-badge">Ada ✓</span>}
+                <span>Bukti Pembayaran</span>
+                {selectedOrder.paymentProofUrl && <span className="adm-nav-badge">Tersedia</span>}
               </button>
               <button
                 type="button"
@@ -2120,7 +2178,7 @@ export function AdminDashboardClient() {
                             window.setTimeout(() => setCopiedInvoiceId(false), 1800);
                           }}
                         >
-                          {copiedInvoiceId ? "No. Invoice Tersalin ✓" : "Salin No. Invoice"}
+                          {copiedInvoiceId ? "Tersalin" : "Salin Invoice"}
                         </button>
                         <button
                           type="button"
@@ -2165,7 +2223,7 @@ export function AdminDashboardClient() {
                       <span>
                         {busyId === selectedOrder.id
                           ? "Memproses..."
-                          : "Setujui & Terbitkan API Key"}
+                          : "Setujui"}
                       </span>
                     </button>
                   </>
@@ -2220,29 +2278,59 @@ export function AdminDashboardClient() {
       )}
 
       {/* MODAL 1: INTEGRASIKAN API KEY BARU KE AKUN GMAIL */}
-      {provisionOpen && (
+      {provisionOpen && (() => {
+        const matchedRecipient = users.find(
+          (u) => u.email.toLowerCase() === provEmail.trim().toLowerCase()
+        );
+        const canSubmitProvision =
+          Boolean(matchedRecipient) &&
+          Number(provBalance) >= 1000 &&
+          provReason.trim().length >= 4 &&
+          provConfirmChecked &&
+          busyId !== "provision-key";
+
+        return (
         <div className="jt-modal-backdrop" role="dialog" aria-modal="true" aria-label="Integrasikan API Key ke Gmail">
-          <div className="jt-modal-dialog">
+          <div className="jt-modal-dialog is-profile">
             <div className="jt-modal-head">
-              <h3>Integrasikan API Key ke Akun Gmail</h3>
+              <div>
+                <h3>Terbitkan API Key</h3>
+                <p style={{ margin: "3px 0 0", fontSize: "12.5px", color: "#64748b" }}>
+                  Akun wajib terdaftar. Kunci utuh hanya tampil 1 kali.
+                </p>
+              </div>
               <button
                 type="button"
                 className="jt-modal-close"
                 onClick={() => setProvisionOpen(false)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
+
+            {provisionError && (
+              <div className="jt-alert error" role="alert">
+                {provisionError}
+              </div>
+            )}
+
             <form onSubmit={handleProvisionKey}>
               <div className="jt-field">
-                <label htmlFor="prov-email">Akun Gmail Pengguna</label>
+                <div className="jt-label-row">
+                  <label htmlFor="prov-email">Akun Pelanggan Terdaftar (Gmail)</label>
+                  <span className={`adm-email-status-pill ${matchedRecipient ? "is-ok" : "is-warn"}`}>
+                    {matchedRecipient
+                      ? `Terdaftar (${matchedRecipient.fullName})`
+                      : "Belum terdaftar di portal"}
+                  </span>
+                </div>
                 <input
                   id="prov-email"
                   list="registered-gmails"
                   type="email"
                   className="jt-input"
-                  placeholder="user@gmail.com"
+                  placeholder="Pilih atau ketik email pengguna terdaftar..."
                   value={provEmail}
                   onChange={(e) => setProvEmail(e.target.value)}
                   required
@@ -2250,32 +2338,51 @@ export function AdminDashboardClient() {
                 <datalist id="registered-gmails">
                   {users.map((u) => (
                     <option key={u.id} value={u.email}>
-                      {u.fullName}
+                      {u.fullName} ({u.role})
                     </option>
                   ))}
                 </datalist>
               </div>
+
               <div className="jt-field">
-                <label htmlFor="prov-label">Label Kunci</label>
+                <label htmlFor="prov-reason">Referensi / Alasan Penerbitan (Wajib Log Audit)</label>
                 <input
-                  id="prov-label"
+                  id="prov-reason"
                   type="text"
                   className="jt-input"
-                  value={provLabel}
-                  onChange={(e) => setProvLabel(e.target.value)}
-                  placeholder="Misal: Cursor IDE Tim / Production API"
+                  value={provReason}
+                  onChange={(e) => setProvReason(e.target.value)}
+                  placeholder="Contoh: Transfer DANA #873 / Kuota Trial Enterprise PT Maju"
+                  minLength={4}
+                  maxLength={120}
+                  required
                 />
               </div>
-              <div className="jt-field">
-                <label htmlFor="prov-plan">Nama Paket / Kuota</label>
-                <input
-                  id="prov-plan"
-                  type="text"
-                  className="jt-input"
-                  value={provPlan}
-                  onChange={(e) => setProvPlan(e.target.value)}
-                />
+
+              <div className="jt-form-row-2">
+                <div className="jt-field">
+                  <label htmlFor="prov-label">Label Kunci</label>
+                  <input
+                    id="prov-label"
+                    type="text"
+                    className="jt-input"
+                    value={provLabel}
+                    onChange={(e) => setProvLabel(e.target.value)}
+                    placeholder="Misal: Claude Code CLI"
+                  />
+                </div>
+                <div className="jt-field">
+                  <label htmlFor="prov-plan">Nama Paket / Kuota</label>
+                  <input
+                    id="prov-plan"
+                    type="text"
+                    className="jt-input"
+                    value={provPlan}
+                    onChange={(e) => setProvPlan(e.target.value)}
+                  />
+                </div>
               </div>
+
               <div className="jt-form-row-2">
                 <div className="jt-field">
                   <label htmlFor="prov-tier">Tipe Akun</label>
@@ -2290,11 +2397,11 @@ export function AdminDashboardClient() {
                   </select>
                 </div>
                 <div className="jt-field">
-                  <label htmlFor="prov-balance">Saldo Awal (IDR)</label>
+                  <label htmlFor="prov-balance">Saldo Awal (Min. Rp 1.000)</label>
                   <input
                     id="prov-balance"
                     type="number"
-                    min={0}
+                    min={1000}
                     max={100000000}
                     step={5000}
                     className="jt-input"
@@ -2341,14 +2448,31 @@ export function AdminDashboardClient() {
                   onChange={(e) => setProvIps(e.target.value)}
                 />
               </div>
-              <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", color: "#334155" }}>
-                <input
-                  type="checkbox"
-                  checked={provSendEmail}
-                  onChange={(e) => setProvSendEmail(e.target.checked)}
-                />
-                <span>Kirim kredensial API Key otomatis ke email Gmail pengguna</span>
-              </label>
+
+              <div className="adm-req-card">
+                <div className="adm-req-meta">
+                  <span>Admin Penerbit: <strong>{adminUser?.email || "Admin"}</strong></span>
+                  <span>Kebijakan: <strong>1x Tampil (SHA-256 Hash di Server)</strong></span>
+                </div>
+                <label className="adm-ack-check">
+                  <input
+                    type="checkbox"
+                    checked={provSendEmail}
+                    onChange={(e) => setProvSendEmail(e.target.checked)}
+                  />
+                  <span>Kirim kredensial API Key otomatis ke email Gmail pengguna</span>
+                </label>
+                <label className="adm-ack-check">
+                  <input
+                    type="checkbox"
+                    checked={provConfirmChecked}
+                    onChange={(e) => setProvConfirmChecked(e.target.checked)}
+                  />
+                  <span>
+                    Saya memastikan penerima &amp; saldo valid serta paham kunci utuh hanya muncul <strong>1 kali</strong>.
+                  </span>
+                </label>
+              </div>
 
               <div className="jt-modal-foot">
                 <button
@@ -2361,17 +2485,18 @@ export function AdminDashboardClient() {
                 <button
                   type="submit"
                   className="jt-btn-primary-solid"
-                  disabled={busyId === "provision-key"}
+                  disabled={!canSubmitProvision}
                   aria-busy={busyId === "provision-key"}
                 >
                   {busyId === "provision-key" && <MicroSpinner />}
-                  <span>{busyId === "provision-key" ? "Menerbitkan..." : "Terbitkan API Key"}</span>
+                  <span>{busyId === "provision-key" ? "Menerbitkan..." : "Terbitkan Key"}</span>
                 </button>
               </div>
             </form>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* MODAL 2: BUAT PESANAN MANUAL + OPSIONAL BUKTI SS */}
       {manualOrderOpen && (
@@ -2385,7 +2510,7 @@ export function AdminDashboardClient() {
                 onClick={() => setManualOrderOpen(false)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
             <form onSubmit={handleCreateManualOrder}>
@@ -2621,7 +2746,7 @@ export function AdminDashboardClient() {
                 onClick={() => setBalanceTarget(null)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
             <p className="jt-auth-sub" style={{ marginBottom: "12px" }}>
@@ -2667,7 +2792,7 @@ export function AdminDashboardClient() {
                   aria-busy={busyId === balanceTarget.hash}
                 >
                   {busyId === balanceTarget.hash && <MicroSpinner />}
-                  <span>{busyId === balanceTarget.hash ? "Menyimpan..." : "Simpan Perubahan Saldo"}</span>
+                  <span>{busyId === balanceTarget.hash ? "Menyimpan..." : "Simpan Saldo"}</span>
                 </button>
               </div>
             </form>
@@ -2687,7 +2812,7 @@ export function AdminDashboardClient() {
                 onClick={() => setIpTarget(null)}
                 aria-label="Tutup"
               >
-                ✕
+                <Icon name="close" size={14} />
               </button>
             </div>
             <p className="jt-auth-sub" style={{ marginBottom: "12px" }}>
@@ -2764,49 +2889,58 @@ export function AdminDashboardClient() {
         </div>
       )}
 
-      {/* MODAL 4: ONE-TIME REVEAL API KEY */}
+      {/* MODAL 4: ONE-TIME REVEAL API KEY (ZERO-KNOWLEDGE + LIVE TEST + CLI READY) */}
       {revealedKey && (
         <div className="jt-modal-backdrop" role="dialog" aria-modal="true" aria-label="Kunci API Baru Diterbitkan">
-          <div className="jt-modal-dialog">
+          <div className="jt-modal-dialog is-reveal-wide">
             <div className="jt-modal-head">
-              <h3>Virtual API Key Diterbitkan</h3>
-              <button
-                type="button"
-                className="jt-modal-close"
-                onClick={() => {
-                  setRevealedKey(null);
-                  setCopiedReveal(false);
-                }}
-                aria-label="Tutup"
-              >
-                ✕
-              </button>
+              <div>
+                <div className="usr-reveal-badges" style={{ marginBottom: "6px" }}>
+                  <span className="usr-reveal-pill">TAMPIL 1 KALI SAJA · ZERO-KNOWLEDGE</span>
+                  {revealedKey.emailSent !== undefined && (
+                    <span className={`adm-email-status-pill ${revealedKey.emailSent ? "is-ok" : "is-warn"}`}>
+                      {revealedKey.emailSent ? "Email Terkirim" : "Email Nonaktif"}
+                    </span>
+                  )}
+                </div>
+                <h3>Virtual API Key Resmi Diterbitkan</h3>
+              </div>
             </div>
-            <p className="jt-auth-sub" style={{ marginBottom: "8px" }}>
+            <p className="jt-auth-sub" style={{ marginBottom: "12px" }}>
               {revealedKey.context}
             </p>
-            <div className="jt-alert info" style={{ marginBottom: "8px" }}>
-              Demi keamanan Zero-Knowledge, kunci utuh hanya ditampilkan <strong>satu kali</strong>. Hanya hash SHA-256 yang disimpan di server.
+
+            <KeyQuickStartWorkbench
+              scopeId={`admin-reveal-${revealedKey.key.slice(-6)}`}
+              apiKey={revealedKey.key}
+              keyLabel={`API Key (${revealedKey.email})`}
+              onKeyCopied={(msg) => {
+                setRevealAckChecked(true);
+                showToast("success", msg);
+              }}
+            />
+
+            <div className="adm-req-card" style={{ marginTop: "14px" }}>
+              <label className="adm-ack-check">
+                <input
+                  type="checkbox"
+                  checked={revealAckChecked}
+                  onChange={(e) => setRevealAckChecked(e.target.checked)}
+                />
+                <span>
+                  Saya sudah menyalin / menguji API Key utuh ini (tidak dapat dilihat lagi setelah ditutup karena server hanya menyimpan hash SHA-256).
+                </span>
+              </label>
             </div>
-            <div className="jt-key-reveal-box">{revealedKey.key}</div>
+
             <div className="jt-modal-foot">
               <button
                 type="button"
-                className="jt-btn-secondary-clean"
-                onClick={async () => {
-                  await navigator.clipboard.writeText(revealedKey.key);
-                  setCopiedReveal(true);
-                  window.setTimeout(() => setCopiedReveal(false), 2000);
-                }}
-              >
-                {copiedReveal ? "Tersalin ✓" : "Salin API Key"}
-              </button>
-              <button
-                type="button"
                 className="jt-btn-primary-solid"
+                disabled={!revealAckChecked}
                 onClick={() => {
                   setRevealedKey(null);
-                  setCopiedReveal(false);
+                  setRevealAckChecked(false);
                 }}
               >
                 Selesai
@@ -2815,6 +2949,14 @@ export function AdminDashboardClient() {
           </div>
         </div>
       )}
+
+      <LogoutConfirmModal
+        open={logoutConfirmOpen}
+        loading={loggingOut}
+        userEmail={adminUser?.email}
+        onCancel={() => setLogoutConfirmOpen(false)}
+        onConfirm={handleLogout}
+      />
     </div>
   );
 }

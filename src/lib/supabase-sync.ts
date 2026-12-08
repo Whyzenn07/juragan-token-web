@@ -426,10 +426,15 @@ export async function syncKeyToSupabase(keyRecord: KeyRecord): Promise<boolean> 
   const { url, key, isConfigured } = getSupabaseConfig();
   if (!isConfigured) return false;
 
+  const safeOrderId =
+    keyRecord.orderId && !keyRecord.orderId.startsWith("ADMIN-")
+      ? keyRecord.orderId
+      : null;
+
   const base = {
     hash: keyRecord.hash,
     last4: keyRecord.last4,
-    order_id: keyRecord.orderId || null,
+    order_id: safeOrderId,
     plan_name: keyRecord.planName,
     est_package: keyRecord.estPackage || null,
     balance_idr: keyRecord.balanceIdr,
@@ -458,9 +463,12 @@ export async function syncKeyToSupabase(keyRecord: KeyRecord): Promise<boolean> 
 
   try {
     let res = await post(withOwner);
-    // Jika 409 (FK violation karena row profiles belum ada), ulangi dengan user_id: null
+    // Jika 409 (FK violation pada order_id atau user_id), lepaskan referensi secara bertahap
     if (!res.ok && res.status === 409) {
-      res = await post({ ...withOwner, user_id: null });
+      res = await post({ ...withOwner, order_id: null });
+    }
+    if (!res.ok && res.status === 409) {
+      res = await post({ ...withOwner, order_id: null, user_id: null });
     }
     if (!res.ok && res.status === 400) res = await post(base);
 
