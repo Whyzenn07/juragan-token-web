@@ -213,7 +213,12 @@ export function ModelDetailModal({ open, model, onClose, onSelectTopUp, usdRate 
             <ul>
               {model.endpoints.includes("anthropic") && (
                 <li>
-                  <b>Claude Code:</b> set <code>ANTHROPIC_BASE_URL={GATEWAY_ORIGIN}</code> lalu jalankan <code>claude --model {model.id}</code>
+                  <b>Claude Code:</b> pasang <code>ANTHROPIC_BASE_URL</code> (<code>{GATEWAY_ORIGIN}</code>) &amp; <code>ANTHROPIC_AUTH_TOKEN</code> di <code>~/.claude/settings.json</code>, lalu jalankan <code>claude --model {model.id}</code>
+                </li>
+              )}
+              {model.endpoints.includes("openai") && (
+                <li>
+                  <b>Codex CLI:</b> set <code>OPENAI_BASE_URL</code> (<code>{GATEWAY_BASE_URL}</code>) dengan <code>wire_api = &quot;responses&quot;</code>, lalu jalankan <code>codex --model {model.id}</code>
                 </li>
               )}
               {model.endpoints.includes("openai") && (

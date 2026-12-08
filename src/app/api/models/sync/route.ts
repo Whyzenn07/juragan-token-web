@@ -8,92 +8,55 @@ import {
   unitCostIdr,
   unitsForBudget,
   reachScore,
-  ModelItem
+  ModelItem,
 } from "@/data/catalog";
 import { getLiveUsdIdrRate } from "@/lib/exchange-rate";
-
-interface RemotePricingItem {
-  id?: string;
-  name?: string;
-  model?: string;
-  ratio?: number;
-  completion_ratio?: number;
-  completionRatio?: number;
-  type?: string;
-}
+import { getLivePricingMap, getRetailMarkup } from "@/lib/live-pricing";
 
 export async function GET() {
   await connection();
   const syncTimestamp = new Date().toISOString();
-  const remoteModels: ModelItem[] = [];
-  let source = "gateway_cache";
 
-  // 1. Fetch live real-time USD/IDR exchange rate (shared cache 15 menit dengan AI Gateway)
-  const fx = await getLiveUsdIdrRate();
+  // 1. Ambil kurs USD/IDR live & peta rasio harga live secara paralel (keduanya cache 15 menit)
+  const [fx, pricingResult] = await Promise.all([
+    getLiveUsdIdrRate(),
+    getLivePricingMap(),
+  ]);
   const activeUsdRate = fx.rate;
   const rateSource = fx.source;
+  const retailMarkup = getRetailMarkup();
+  const { map: ratioMap, source } = pricingResult;
 
-  // 2. Fetch remote pricing models from live gateway (api.tokotokenai.com)
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 4000);
-
-    const res = await fetch("https://api.tokotokenai.com/api/pricing", {
-      signal: controller.signal,
-      next: { revalidate: 300 }
-    }).catch(() => null);
-    clearTimeout(timeoutId);
-
-    if (res && res.ok) {
-      const data = await res.json();
-      const list: (RemotePricingItem & { model_name?: string; model_ratio?: number })[] = Array.isArray(data) ? data : (data?.data || []);
-
-      if (list.length > 0) {
-        source = "gateway_live";
-        // Update live pricing ratios for curated models from gateway
-        const ratioMap = new Map<string, { ratio: number; completionRatio: number }>();
-        list.forEach((item) => {
-          const modelId = (item.model_name || item.id || item.model || item.name || "").toLowerCase().trim();
-          if (!modelId) return;
-          const ratio = item.model_ratio ?? item.ratio ?? 1;
-          const completionRatio = item.completion_ratio ?? item.completionRatio ?? 3;
-          ratioMap.set(modelId, { ratio, completionRatio });
-        });
-
-        modelsCatalog.forEach((m) => {
+  // 2. Sinkronkan model katalog dengan rasio live terverifikasi (dilindungi Sentinel Guard)
+  const baseModels: ModelItem[] =
+    ratioMap.size > 0
+      ? modelsCatalog.map((m) => {
           const matched = ratioMap.get(m.id.toLowerCase());
-          if (matched) {
-            remoteModels.push({
+          if (matched && !isPerImage(m)) {
+            return {
               ...m,
               ratio: matched.ratio,
-              completionRatio: matched.completionRatio
-            });
-          } else {
-            remoteModels.push({ ...m });
+              completionRatio: matched.completionRatio,
+            };
           }
-        });
-      }
-    }
-  } catch {
-    source = "gateway_fallback";
-  }
+          return { ...m };
+        })
+      : modelsCatalog;
 
-  // Use the synchronized models list (or fallback to catalog if remote sync wasn't populated)
-  const baseModels = remoteModels.length > 0 ? remoteModels : modelsCatalog;
   const finalModels = baseModels.map((m) => {
     const isImg = isPerImage(m);
     return {
       ...m,
       pricing: {
-        inputIdr: isImg ? 0 : inputIdrPer1M(m, activeUsdRate),
-        outputIdr: isImg ? 0 : outputIdrPer1M(m, activeUsdRate),
-        perImageIdr: isImg ? perImageIdr(m, activeUsdRate) : null,
-        unitCostIdr: unitCostIdr(m, activeUsdRate),
+        inputIdr: isImg ? 0 : inputIdrPer1M(m, activeUsdRate, retailMarkup),
+        outputIdr: isImg ? 0 : outputIdrPer1M(m, activeUsdRate, retailMarkup),
+        perImageIdr: isImg ? perImageIdr(m, activeUsdRate, retailMarkup) : null,
+        unitCostIdr: unitCostIdr(m, activeUsdRate, retailMarkup),
         ratio: m.ratio,
         completionRatio: m.completionRatio,
-        unitsPer10k: unitsForBudget(m, 10_000, activeUsdRate),
-        reachScore: reachScore(m)
-      }
+        unitsPer10k: unitsForBudget(m, 10_000, activeUsdRate, retailMarkup),
+        reachScore: reachScore(m),
+      },
     };
   });
 
@@ -103,6 +66,7 @@ export async function GET() {
     rateSource,
     lastSynced: syncTimestamp,
     usdRate: activeUsdRate,
+    retailMarkup,
     gatewayOrigin: (
       process.env.NEXT_PUBLIC_APP_URL ||
       process.env.URL ||
@@ -111,6 +75,6 @@ export async function GET() {
       .trim()
       .replace(/\/+$/, ""),
     totalModels: finalModels.length,
-    models: finalModels
+    models: finalModels,
   });
 }

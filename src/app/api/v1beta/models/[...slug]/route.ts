@@ -8,10 +8,13 @@ import {
   estimateMinimumRequestCost,
   estimateTokensFromText,
   getGeminiDirectCandidates,
+  getLivePricingMap,
   getLiveUsdIdrRate,
+  getPublicPortalUrl,
   getUpstreamEngineOrigin,
   getUpstreamEngineStatus,
   MAX_CONCURRENT_STREAMS,
+  normalizeUpstreamErrorStatus,
   recordUsageLog,
   releaseStreamSlot,
   resolveUpstreamModelAlias,
@@ -89,15 +92,19 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     );
   }
 
-  const { rate: activeUsdRate } = await getLiveUsdIdrRate();
+  const [{ rate: activeUsdRate }] = await Promise.all([
+    getLiveUsdIdrRate(),
+    getLivePricingMap().catch(() => null),
+  ]);
+  const isCountTokens = action === "countTokens";
   const estimatedInputTokens = Math.max(10, Math.ceil(JSON.stringify(body.contents).length / 4));
   const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens, activeUsdRate);
 
-  if (auth.keyRecord.balanceIdr < minRequiredIdr) {
+  if (!isCountTokens && auth.keyRecord.balanceIdr < minRequiredIdr) {
     return geminiError(
       402,
       "RESOURCE_EXHAUSTED",
-      `Saldo kredit Anda (Rp ${auth.keyRecord.balanceIdr}) tidak mencukupi estimasi biaya minimum request ini (Rp ${minRequiredIdr}). Silakan lakukan top-up di https://www.juragantoken.co.id`
+      `Saldo kredit Anda (Rp ${auth.keyRecord.balanceIdr}) tidak mencukupi estimasi biaya minimum request ini (Rp ${minRequiredIdr}). Silakan lakukan top-up di ${getPublicPortalUrl()}`
     );
   }
 
@@ -269,9 +276,10 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
 
     if (!upstreamRes) {
       freeSlot();
+      const normalized = normalizeUpstreamErrorStatus(lastStatus, lastMsg);
       return geminiError(
-        lastStatus,
-        lastErrStatus,
+        normalized.status,
+        normalized.status === 503 ? "UNAVAILABLE" : lastErrStatus,
         lastMsg || `Engine Gemini mengembalikan status ${lastStatus}.`
       );
     }
@@ -280,7 +288,41 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
     if (isStream && upstreamRes.body) {
       const reader = upstreamRes.body.getReader();
       const decoder = new TextDecoder();
-      let accumulatedText = "";
+      let sseBuffer = "";
+      let streamPromptTokens = estimatedInputTokens;
+      let streamOutputTokens = 0;
+      let fallbackTextChars = 0;
+
+      const parseGeminiLine = (rawLine: string) => {
+        const line = rawLine.trim();
+        if (!line) return;
+        const jsonStr = line.startsWith("data:") ? line.slice(5).trim() : line;
+        if (!jsonStr || jsonStr === "[DONE]") return;
+        try {
+          const parsed = JSON.parse(jsonStr) as {
+            usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
+            candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+          };
+          if (parsed.usageMetadata) {
+            if (typeof parsed.usageMetadata.promptTokenCount === "number") {
+              streamPromptTokens = parsed.usageMetadata.promptTokenCount;
+            }
+            if (typeof parsed.usageMetadata.candidatesTokenCount === "number") {
+              streamOutputTokens = parsed.usageMetadata.candidatesTokenCount;
+            }
+          }
+          const parts = parsed.candidates?.[0]?.content?.parts;
+          if (Array.isArray(parts)) {
+            for (const part of parts) {
+              if (typeof part?.text === "string") {
+                fallbackTextChars += part.text.length;
+              }
+            }
+          }
+        } catch {
+          // ignore partial JSON chunks
+        }
+      };
 
       const passthrough = new ReadableStream<Uint8Array>({
         async start(controller) {
@@ -288,24 +330,41 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
             while (true) {
               const { done, value } = await reader.read();
               if (done) {
-                const outTokens = Math.max(10, estimateTokensFromText(accumulatedText));
-                const costIdr = calculateUsageCost(requestedModel, estimatedInputTokens, outTokens, activeUsdRate);
+                if (sseBuffer.trim()) {
+                  for (const tail of sseBuffer.split("\n")) {
+                    parseGeminiLine(tail);
+                  }
+                }
+                const outTokens =
+                  streamOutputTokens || Math.max(10, Math.ceil(fallbackTextChars / 4));
+                const costIdr = calculateUsageCost(
+                  requestedModel,
+                  streamPromptTokens,
+                  outTokens,
+                  activeUsdRate
+                );
                 const remainingBal = await deductKeyBalance(auth.keyHash!, costIdr);
                 await recordUsageLog({
                   keyHash: auth.keyHash!,
                   keyLast4: auth.keyRecord!.last4,
                   model: requestedModel,
                   provider: "gemini",
-                  promptTokens: estimatedInputTokens,
+                  promptTokens: streamPromptTokens,
                   completionTokens: outTokens,
-                  totalTokens: estimatedInputTokens + outTokens,
+                  totalTokens: streamPromptTokens + outTokens,
                   costIdr,
                   remainingBalanceIdr: remainingBal,
                 }).catch(() => undefined);
                 controller.close();
                 break;
               }
-              accumulatedText += decoder.decode(value, { stream: true });
+              const chunkStr = decoder.decode(value, { stream: true });
+              sseBuffer += chunkStr;
+              const lines = sseBuffer.split("\n");
+              sseBuffer = lines.pop() || "";
+              for (const line of lines) {
+                parseGeminiLine(line);
+              }
               controller.enqueue(value);
             }
           } catch (err) {
@@ -336,6 +395,18 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ slug: stri
       usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
       candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
+
+    if (isCountTokens) {
+      freeSlot();
+      return NextResponse.json(data, {
+        headers: {
+          ...CORS_HEADERS,
+          "x-juragan-model": requestedModel,
+          "x-juragan-upstream-model": usedUpstreamModel,
+        },
+      });
+    }
+
     const promptTokens = data.usageMetadata?.promptTokenCount || estimatedInputTokens;
     const replyText =
       data.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("") || "";

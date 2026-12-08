@@ -11,10 +11,12 @@ import {
   estimateTokensFromText,
   getAnthropicBackupConfig,
   getClaudeFallbackModels,
+  getLivePricingMap,
   getLiveUsdIdrRate,
   getPublicPortalUrl,
   getUpstreamEngineStatus,
   MAX_CONCURRENT_STREAMS,
+  normalizeUpstreamErrorStatus,
   recordUsageLog,
   releaseStreamSlot,
   resolveUpstreamModelAlias,
@@ -100,7 +102,10 @@ export async function POST(req: NextRequest) {
       ? body.model.trim().slice(0, 100)
       : "claude-opus-5-5";
 
-  const { rate: activeUsdRate } = await getLiveUsdIdrRate();
+  const [{ rate: activeUsdRate }] = await Promise.all([
+    getLiveUsdIdrRate(),
+    getLivePricingMap().catch(() => null),
+  ]);
   const estimatedInputTokens = estimatePromptTokens(body.messages);
   const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens, activeUsdRate);
 
@@ -201,11 +206,13 @@ export async function POST(req: NextRequest) {
           max_tokens: normalizedMaxTokens,
         };
         const attemptCap =
-          idx === 0
-            ? candidates.length === 1 && !backupAnthropic
-              ? 24_000
-              : 20_000
-            : 10_000;
+          candidates.length === 1 && !backupAnthropic
+            ? 24_000
+            : idx === 0
+            ? 13_000
+            : idx === 1
+            ? 10_000
+            : remainingMs;
         const attemptTimeoutMs = Math.min(attemptCap, remainingMs);
         const ac = new AbortController();
         const timer = setTimeout(() => ac.abort(), attemptTimeoutMs);
@@ -240,9 +247,10 @@ export async function POST(req: NextRequest) {
           message?: string;
           error?: { message?: string; type?: string };
         };
-        lastMessage = sanitizeUpstreamErrorMessage(
-          String(errBody?.error?.message || errBody?.message || "")
-        );
+        const rawUpstreamMsg = String(errBody?.error?.message || errBody?.message || "");
+        const isQuotaExhausted = /代理预付|预授权额度|insufficient_user_quota/i.test(rawUpstreamMsg);
+        const isChannelRestricted403 = res.status === 403 && !isQuotaExhausted;
+        lastMessage = sanitizeUpstreamErrorMessage(rawUpstreamMsg);
         lastType = errBody?.error?.type || errBody?.type || "api_error";
 
         const isRetryable =
@@ -250,7 +258,8 @@ export async function POST(req: NextRequest) {
           res.status === 502 ||
           res.status === 404 ||
           res.status === 500 ||
-          res.status === 429;
+          res.status === 429 ||
+          isChannelRestricted403;
         if (!isRetryable) {
           break;
         }
@@ -265,7 +274,9 @@ export async function POST(req: NextRequest) {
         lastStatus === 504 ||
         lastStatus === 429 ||
         lastStatus === 500 ||
-        lastStatus === 404);
+        lastStatus === 404 ||
+        lastStatus === 403 ||
+        lastStatus === 401);
 
     if (!upstreamRes && canFailoverToBackup && backupAnthropic) {
       const remainingMs = TOTAL_BUDGET_MS - (Date.now() - startedAt);
@@ -326,9 +337,10 @@ export async function POST(req: NextRequest) {
 
     if (!upstreamRes) {
       freeSlot();
+      const normalized = normalizeUpstreamErrorStatus(lastStatus, lastMessage);
       return anthropicError(
-        lastStatus,
-        lastType,
+        normalized.status,
+        normalized.status === 503 ? normalized.anthropicType : lastType,
         lastMessage || `Engine upstream mengembalikan status ${lastStatus}.`
       );
     }

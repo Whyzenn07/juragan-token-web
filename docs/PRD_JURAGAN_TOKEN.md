@@ -1,7 +1,7 @@
 # Product Requirement Document (PRD): Juragantoken
 
-**Versi Dokumen:** 4.6.3  
-**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Full Codex `/v1/responses` & Claude Code Compatibility, Enterprise B2B, Live Forex Sync & Production Hardened  
+**Versi Dokumen:** 4.6.4  
+**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Full Codex `/v1/responses` & Claude Code Compatibility, Live Pricing Parity (`RETAIL_MARKUP`), Error Shield `403→503`, Enterprise B2B & Production Hardened  
 **Tanggal Pembaruan:** 8 Desember 2026  
 **Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud, Netlify Hosting)  
 **Entitas Resmi:** PT Rejeki Digital Cemerlang  
@@ -704,7 +704,7 @@ Untuk menggantikan teks memuat statis dan memberikan umpan balik visual kelas fi
 
 ---
 
-## 19. Struktur Folder Proyek (`v4.6.3`)
+## 19. Struktur Folder Proyek (`v4.6.4`)
 
 ```text
 juragan-token-web/
@@ -745,7 +745,8 @@ juragan-token-web/
 │   ├── lib/                                      # Logika inti server: auth, gateway, orders, keys, email SMTP, Supabase RPC
 │   │   ├── auth.ts                               # Supabase JWT/JWKS, local-dev fallback, OTP HMAC, Direct OAuth
 │   │   ├── exchange-rate.ts                      # Fetcher kurs live USD/IDR real-time (cache 15 menit & spread)
-│   │   ├── gateway.ts                            # Routing OpenAI/Anthropic/Gemini, alias model, fallback & sanitizer
+│   │   ├── gateway.ts                            # Routing OpenAI/Anthropic/Gemini, alias model, billing live & error shield
+│   │   ├── live-pricing.ts                       # Single Source of Truth harga live upstream, Sentinel Guard & RETAIL_MARKUP
 │   │   ├── keys.ts                               # Hashing SHA-256, rate-limiter, concurrency lock & IP whitelist
 │   │   ├── orders.ts                             # Siklus order, idempotency & pembuatan API Key atomik
 │   │   ├── admin-service.ts                      # Layanan dashboard admin, audit log & validasi bukti SS
@@ -815,5 +816,44 @@ Pembaruan ini mencakup peningkatan protokol gateway untuk agen terminal modern (
 5. **Roadmap `v5.0` (Enterprise B2B Auth Scale-Up):**
    - Untuk fase `v4.6.x` Go-Live, dipertahankan arsitektur **Supabase Auth + HTTPS REST** yang sudah teruji & optimal untuk batas koneksi Netlify Free serverless tanpa *cold start* TCP pool PostgreSQL.
    - Pada fase `v5.0` (saat klien PT membutuhkan multi-user per organisasi, 2FA/Passkey, dan manajemen sesi per perangkat), direncanakan evaluasi adopsi **Better Auth (`better-auth/better-auth`)** melalui Supabase Supavisor Transaction Pooler (`:6543`) khusus untuk lapisan Identitas/Organisasi/Sesi, sambil tetap mempertahankan 100% mesin API Key (`jt-live-...`), kurs USD/IDR, dan billing IDR atomik Juragan Token.
+
+---
+
+## 21. Pembaruan `v4.6.4` — Sinkronisasi Harga Live UI↔Billing (`RETAIL_MARKUP = 1.25`), Benchmark Kompetitor & Error Shield `403→503`
+
+Audit transaksi sesi Claude Code nyata (`713.297` token mentah / 24 giliran) serta pembandingan seluruh `60` model di [`src/data/catalog.ts`](../src/data/catalog.ts) terhadap `/api/pricing` upstream menghasilkan pembenahan strategis berikut:
+
+1. ***Single Source of Truth* Harga Live & Margin Ritel ([`src/lib/live-pricing.ts`](../src/lib/live-pricing.ts)):**
+   - Menyatukan sumber rasio harga antara UI (`/api/models/sync`) dan pemotongan saldo (`calculateUsageCost()` di [`src/lib/gateway.ts`](../src/lib/gateway.ts)) lewat cache in-memory 15 menit terhadap `/api/pricing` upstream.
+   - **Sentinel Guard (`isValidUpstreamRatio()`):** Otomatis menolak rasio placeholder/disabled dari NewAPI (`ratio >= 25 && completionRatio <= 1`, seperti `37.5 / 1` pada model non-aktif `kimi-k3.1-pro` dan `seed-*`) agar tidak memotong saldo pelanggan secara keliru.
+   - **Margin Ritel Dinamis (`getRetailMarkup()`, env `RETAIL_MARKUP="1.25"`):** Menggantikan ketidaksinkronan rasio lama (yang sebelumnya menagih `+75%` lebih mahal pada `claude-opus-5-5` dan rugi hingga `-72%` pada `deepseek-v4.1-flash`) menjadi margin seragam **`+25%`** di atas modal kulakan live (dapat diubah kapan saja antara `1.0`–`3.0` lewat env var tanpa ubah kode), sekaligus menambah **`claude-opus-4-6`** dan **`claude-haiku-4-5`** ke katalog.
+
+2. **Tabel Referensi Resmi Estimasi Token per Rp 100.000 (`RETAIL_MARKUP = 1.25`, Kurs Acuan Rp 18.410/USD):**
+
+   $$\text{Biaya (IDR)} = \left(\frac{T_{\text{in}}}{1.000.000} \times P_{\text{in}} + \frac{T_{\text{out}}}{1.000.000} \times P_{\text{out}}\right) \times \text{Kurs USD/IDR} \times \text{RETAIL\_MARKUP}$$
+
+   | Model | Kategori | Input / 1M Token (Ritel +25%) | Output / 1M Token (Ritel +25%) | **Rp 100rb Dapat Token** *(Campur 80% In : 20% Out)* | Estimasi Token Mentah di Claude Code *(efek Prompt Cache)* |
+   | :--- | :---: | :---: | :---: | :---: | :---: |
+   | **DeepSeek V4.1 Flash** | Hemat | Rp 6.581 | Rp 26.305 | **~9,50 juta token** | — *(chat & skrip cepat)* |
+   | **GPT-5 Mini** | Hemat | Rp 5.753 | Rp 46.025 | **~7,24 juta token** | — *(automasi & JSON)* |
+   | **Gemini 3.8 Flash** | Hemat | Rp 11.506 | Rp 69.038 | **~4,35 juta token** | — *(Gemini CLI)* |
+   | **Claude Haiku 4.5** | Hemat | Rp 23.013 | Rp 115.063 | **~2,41 juta token** | **~6–8 juta token** |
+   | **Claude Sonnet 5.5** | Seimbang | Rp 46.025 | Rp 230.125 | **~1,21 juta token** | **~3–4 juta token** |
+   | **GPT-6.1 Sol** | Seimbang | Rp 46.025 | Rp 230.125 | **~1,21 juta token** | — *(Codex CLI)* |
+   | **Claude Sonnet 4.6** | Seimbang | Rp 69.038 | Rp 345.188 | **~0,81 juta token** | **~2–3 juta token** |
+   | **Claude Opus 5.5** | Premium | Rp 92.050 | Rp 460.250 | **~0,60 juta token** | **~1,8–2,3 juta token** |
+   | **Claude Opus 4.6** | Premium | Rp 115.063 | Rp 575.313 | **~0,48 juta token** | **~1,4–1,8 juta token** |
+   | **GPT-6.2 Astra** | Premium | Rp 184.100 | Rp 920.500 | **~0,30 juta token** | — *(Codex CLI)* |
+
+   - **Posisi Kompetitif vs Pasar Indonesia:** Dengan `RETAIL_MARKUP = 1.25`, tarif `Claude Sonnet 5.5` (Rp 46.025/1M in) lebih hemat **~17%** dibanding **TokenKu.ai (Hypernet)** (~Rp 55.500) & **SumoPod** (Rp 54.792), sementara `Claude Opus 5.5` (Rp 92.050/1M in) tetap kompetitif dengan saldo **permanen tanpa kedaluwarsa 30 hari** (keunggulan pembeda utama terhadap model kuota hangus seperti Classai.id).
+
+3. **Error Shield `403→503` & Penyeimbangan Fallback Claude (`messages/route.ts`, `responses/route.ts`, `chat/completions/route.ts`):**
+   - Menambahkan **`normalizeUpstreamErrorStatus()`** di [`src/lib/gateway.ts`](../src/lib/gateway.ts) agar status `401`/`403` yang datang dari server upstream (batas *pre-authorization* Wallet USD atau grup channel upstream) dipetakan menjadi **`HTTP 503` (`overloaded_error` / `upstream_pool_limited`)**, bukan meneruskan `403` mentah yang memicu pesan menyesatkan **`Please run /login`** di Claude Code CLI.
+   - Mengoptimalkan prioritas `getClaudeFallbackModels()` (`sonnet` langsung mencoba **`claude-sonnet-4-6`** bila `claude-sonnet-5-5` penuh, `haiku` mendahulukan **`claude-haiku-4-5`**) serta menyeimbangkan *timeout* per kandidat (`13s` kandidat ke-1 $\rightarrow$ `10s` kandidat ke-2 dalam budget `25s`) agar subagent Claude Code selalu sempat melakukan failover.
+4. **Hardening QA Pra-Redeploy (`chat/completions`, `v1beta`, `/docs`, & `ModelDetailModal`):**
+   - **`/api/v1/chat/completions`:** Menambahkan timeout header awal `25s` (`AbortController`), menagih & mencatat log dengan `requestedModel` agar konsisten dengan pre-check saldo, serta membersihkan sisa URL supplier pada pesan fallback error `502`.
+   - **`/api/v1beta/models/[...slug]`:** Membuat aksi `:countTokens` gratis tanpa memotong saldo IDR, mengganti URL top-up lawas menjadi `getPublicPortalUrl()`, menerapkan `normalizeUpstreamErrorStatus()` (`401`/`403` $\rightarrow$ `503`), serta mengurai `usageMetadata` secara akurat dari stream SSE Gemini alih-alih menghitung karakter JSON mentah.
+   - **`/docs#model-tarif` & `ModelDetailModal`:** Menyinkronkan tabel tarif `/docs` langsung ke `/api/models/sync`, menampilkan kolom `Tarif input / 1k` + `Tarif output / 1k` beserta kurs live, melengkapi atribut `id`/`name` pada input, serta memperbarui instruksi `ANTHROPIC_AUTH_TOKEN` (Claude Code) & `wire_api = "responses"` (Codex CLI) di `ModelDetailModal`.
+
 
 

@@ -5,6 +5,7 @@ import {
   getUpstreamEngineStatus,
   calculateUsageCost,
   estimateMinimumRequestCost,
+  getLivePricingMap,
   getLiveUsdIdrRate,
   getPublicPortalUrl,
   sanitizeUpstreamErrorMessage,
@@ -16,6 +17,7 @@ import {
   estimatePromptTokens,
   estimateTokensFromText,
   MAX_CONCURRENT_STREAMS,
+  normalizeUpstreamErrorStatus,
 } from "@/lib/gateway";
 
 const CORS_HEADERS = {
@@ -234,7 +236,10 @@ export async function POST(req: NextRequest) {
   }
 
   const requestedModel = typeof body.model === "string" && body.model.trim() ? body.model.trim().slice(0, 100) : "gemini-3.5-flash";
-  const { rate: activeUsdRate } = await getLiveUsdIdrRate();
+  const [{ rate: activeUsdRate }] = await Promise.all([
+    getLiveUsdIdrRate(),
+    getLivePricingMap().catch(() => null),
+  ]);
   const estimatedInputTokens = estimatePromptTokens(body.messages);
   const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens, activeUsdRate);
 
@@ -451,6 +456,8 @@ export async function POST(req: NextRequest) {
     let upstreamRes: Response | null = null;
 
     if (provider === "engine") {
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), 25_000);
       try {
         upstreamRes = await fetch(upstreamUrl, {
           method: "POST",
@@ -461,9 +468,25 @@ export async function POST(req: NextRequest) {
             "x-juragan-retail-origin": "juragan-token-web",
           },
           body: JSON.stringify(upstreamPayload),
+          signal: ac.signal,
         });
+        clearTimeout(timer);
       } catch (engineErr: any) {
-        console.warn("[GATEWAY NOTICE] Central engine offline:", engineErr?.message);
+        clearTimeout(timer);
+        if (engineErr?.name === "AbortError") {
+          freeSlot();
+          return NextResponse.json(
+            {
+              error: {
+                message: "Engine upstream sedang melambat/timeout. Silakan coba kembali sesaat lagi.",
+                type: "server_error",
+                code: "upstream_timeout",
+              },
+            },
+            { status: 504, headers: CORS_HEADERS }
+          );
+        }
+        console.warn("[GATEWAY NOTICE] Engine upstream offline:", engineErr?.message);
         upstreamRes = null;
       }
     } else {
@@ -503,19 +526,20 @@ export async function POST(req: NextRequest) {
         : errBody?.error?.code;
 
       console.warn(`[GATEWAY UPSTREAM ERROR] ${provider} status ${upstreamRes.status}`);
+      const normalized = normalizeUpstreamErrorStatus(upstreamRes.status, rawMessage);
       return NextResponse.json(
         {
           error: {
             message:
               rawMessage ||
               (provider === "engine"
-                ? `Engine Utama (api.tokotokenai.com) mengembalikan status ${upstreamRes.status}. Coba gunakan model Google Gemini ('gemini-3.5-flash-lite').`
+                ? `Engine upstream sedang mengalami gangguan sementara (Status ${upstreamRes.status}). Silakan coba lagi atau gunakan model alternatif.`
                 : `Gagal mendapatkan respons dari provider ${provider} (Status: ${upstreamRes.status}).`),
-            type: "upstream_error",
-            code: rawCode || "upstream_failure",
+            type: normalized.status === 503 ? normalized.openaiType : "upstream_error",
+            code: normalized.status === 503 ? normalized.openaiCode : rawCode || "upstream_failure",
           },
         },
-        { status: upstreamRes.status, headers: CORS_HEADERS }
+        { status: normalized.status, headers: CORS_HEADERS }
       );
     }
 
@@ -527,12 +551,12 @@ export async function POST(req: NextRequest) {
           const promptTokens = usagePromptTokens || estimatedInputTokens;
           const completionTokens = usageCompletionTokens || Math.max(10, estimateTokensFromText(accumulatedText));
           const totalTokens = promptTokens + completionTokens;
-          const costIdr = calculateUsageCost(targetModel, promptTokens, completionTokens, activeUsdRate);
+          const costIdr = calculateUsageCost(requestedModel, promptTokens, completionTokens, activeUsdRate);
           const remainingBal = await deductKeyBalance(auth.keyHash!, costIdr);
           await recordUsageLog({
             keyHash: auth.keyHash!,
             keyLast4: auth.keyRecord!.last4,
-            model: targetModel,
+            model: requestedModel,
             provider,
             promptTokens,
             completionTokens,
@@ -550,7 +574,8 @@ export async function POST(req: NextRequest) {
           "Content-Type": "text/event-stream",
           "Cache-Control": "no-cache",
           Connection: "keep-alive",
-          "x-juragan-model": targetModel,
+          "x-juragan-model": requestedModel,
+          "x-juragan-upstream-model": targetModel,
           "x-juragan-usd-rate": String(activeUsdRate),
         },
       });
@@ -565,14 +590,14 @@ export async function POST(req: NextRequest) {
       data.usage?.completion_tokens ||
       Math.max(10, estimateTokensFromText(data.choices?.[0]?.message?.content || ""));
     const totalTokens = data.usage?.total_tokens || promptTokens + completionTokens;
-    const costIdr = calculateUsageCost(targetModel, promptTokens, completionTokens, activeUsdRate);
+    const costIdr = calculateUsageCost(requestedModel, promptTokens, completionTokens, activeUsdRate);
 
     const remainingBal = await deductKeyBalance(auth.keyHash, costIdr);
 
     await recordUsageLog({
       keyHash: auth.keyHash,
       keyLast4: auth.keyRecord.last4,
-      model: targetModel,
+      model: requestedModel,
       provider,
       promptTokens,
       completionTokens,
@@ -586,7 +611,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(data, {
       headers: {
         ...CORS_HEADERS,
-        "x-juragan-model": targetModel,
+        "x-juragan-model": requestedModel,
+        "x-juragan-upstream-model": targetModel,
         "x-juragan-usd-rate": String(activeUsdRate),
         "x-juragan-cost-idr": String(costIdr),
         "x-juragan-balance-remaining-idr": String(remainingBal),
@@ -597,7 +623,7 @@ export async function POST(req: NextRequest) {
     console.error("[GATEWAY FATAL ERROR]", err);
     const friendlyMessage =
       provider === "engine"
-        ? "Engine Utama Central (https://api.tokotokenai.com) saat ini belum online atau DNS belum terhubung. Silakan gunakan model Google Gemini ('gemini-3.5-flash') untuk pengujian saat ini."
+        ? "Engine upstream saat ini belum dapat dijangkau sementara. Silakan coba kembali sesaat lagi atau gunakan model alternatif."
         : `Koneksi ke provider Google Gemini terputus: ${err?.message || "Internal Network Error"}`;
 
     return NextResponse.json(

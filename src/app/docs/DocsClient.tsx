@@ -5,12 +5,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   type Category,
+  type ModelItem,
   categories,
   GATEWAY_BASE_URL,
   GATEWAY_ORIGIN,
   inputIdrPer1M,
+  isPerImage,
   modelsCatalog,
+  outputIdrPer1M,
+  perImageIdr,
   providerById,
+  RETAIL_MARKUP,
+  USD_RATE,
 } from "@/data/catalog";
 import { ProviderLogo } from "@/components/ui/ProviderLogo";
 import { Icon } from "@/components/ui/Icon";
@@ -567,6 +573,31 @@ export function DocsClient() {
   const [userApiKey, setUserApiKey] = useState("");
   const [sessionSavedKey, setSessionSavedKey] = useState("");
   const [showFullKey, setShowFullKey] = useState(false);
+  const [liveModels, setLiveModels] = useState<ModelItem[]>(modelsCatalog);
+  const [liveUsdRate, setLiveUsdRate] = useState<number>(USD_RATE);
+  const [liveMarkup, setLiveMarkup] = useState<number>(RETAIL_MARKUP);
+
+  useEffect(() => {
+    let activeFetch = true;
+    fetch("/api/models/sync")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: { usdRate?: number; retailMarkup?: number; models?: ModelItem[] } | null) => {
+        if (!activeFetch || !data) return;
+        if (typeof data.usdRate === "number" && data.usdRate > 10_000) {
+          setLiveUsdRate(data.usdRate);
+        }
+        if (typeof data.retailMarkup === "number" && data.retailMarkup >= 1 && data.retailMarkup <= 3) {
+          setLiveMarkup(data.retailMarkup);
+        }
+        if (Array.isArray(data.models) && data.models.length > 0) {
+          setLiveModels(data.models);
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      activeFetch = false;
+    };
+  }, []);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -683,7 +714,7 @@ export function DocsClient() {
 
   const filteredModels = useMemo(() => {
     const q = modelSearch.trim().toLowerCase();
-    return modelsCatalog
+    return liveModels
       .filter((m) => modelCat === "Semua" || m.category === modelCat)
       .filter((m) => {
         if (!q) return true;
@@ -693,15 +724,19 @@ export function DocsClient() {
       })
       .map((m) => {
         const prov = providerById(m.providerId);
+        const perImg = isPerImage(m);
         return {
           id: m.id,
           providerId: m.providerId,
           provider: prov ? prov.company : m.providerId,
           category: m.category,
-          per1k: Math.max(5, Math.round(inputIdrPer1M(m) / 1000)),
+          perImg,
+          perImageCost: perImg ? Math.round(perImageIdr(m, liveUsdRate, liveMarkup)) : 0,
+          per1kIn: perImg ? 0 : Math.max(1, Math.round(inputIdrPer1M(m, liveUsdRate, liveMarkup) / 1000)),
+          per1kOut: perImg ? 0 : Math.max(1, Math.round(outputIdrPer1M(m, liveUsdRate, liveMarkup) / 1000)),
         };
       });
-  }, [modelSearch, modelCat]);
+  }, [liveModels, liveUsdRate, liveMarkup, modelSearch, modelCat]);
 
   const isSearching = modelSearch.trim().length > 0;
   const visibleModels =
@@ -808,6 +843,9 @@ export function DocsClient() {
               </div>
               <div className="dx-keybar">
                 <input
+                  id="dx-api-key-input"
+                  name="apiKey"
+                  autoComplete="off"
                   type={showFullKey ? "text" : "password"}
                   className="dx-keybar-input"
                   aria-label="Masukkan API Key Juragan Token untuk auto-isi contoh kode"
@@ -1190,16 +1228,19 @@ export function DocsClient() {
           <h2>Model &amp; tarif</h2>
           <p>
             Saldo dipotong proporsional sesuai token nyata. Tidak ada biaya langganan dan saldo tidak hangus.
+            Kurs aktif: <strong>Rp {liveUsdRate.toLocaleString("id-ID")}/US$</strong> (disinkronkan real-time dengan gateway).
           </p>
           <div className="dx-formula">
             <span>Biaya (IDR)</span>
-            <code>ceil((total_token / 1.000) × tarif_model)</code>
+            <code>ceil((token_in / 1jt × tarif_in) + (token_out / 1jt × tarif_out))</code>
           </div>
 
           <div className="dx-model-toolbar">
             <div className="dx-search-wrap">
               <Icon name="search" size={16} />
               <input
+                id="dx-model-search"
+                name="modelSearch"
                 type="search"
                 value={modelSearch}
                 onChange={(e) => setModelSearch(e.target.value)}
@@ -1233,13 +1274,14 @@ export function DocsClient() {
                   <th>Model ID</th>
                   <th>Provider</th>
                   <th>Kategori</th>
-                  <th>Tarif input / 1k token</th>
+                  <th>Tarif input / 1k</th>
+                  <th>Tarif output / 1k</th>
                 </tr>
               </thead>
               <tbody>
                 {visibleModels.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="dx-empty-row">
+                    <td colSpan={5} className="dx-empty-row">
                       Tidak ada model yang cocok dengan pencarian &ldquo;{modelSearch}&rdquo;.
                     </td>
                   </tr>
@@ -1257,7 +1299,14 @@ export function DocsClient() {
                       <td>
                         <span className="dx-tag">{row.category}</span>
                       </td>
-                      <td className="dx-num">Rp {row.per1k.toLocaleString("id-ID")}</td>
+                      <td className="dx-num">
+                        {row.perImg ? "Per gambar" : `Rp ${row.per1kIn.toLocaleString("id-ID")}`}
+                      </td>
+                      <td className="dx-num">
+                        {row.perImg
+                          ? `Rp ${row.perImageCost.toLocaleString("id-ID")}`
+                          : `Rp ${row.per1kOut.toLocaleString("id-ID")}`}
+                      </td>
                     </tr>
                   ))
                 )}

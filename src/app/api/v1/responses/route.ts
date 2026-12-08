@@ -8,10 +8,12 @@ import {
   estimateMinimumRequestCost,
   estimateResponsesInputTokens,
   estimateTokensFromText,
+  getLivePricingMap,
   getLiveUsdIdrRate,
   getPublicPortalUrl,
   getUpstreamEngineStatus,
   MAX_CONCURRENT_STREAMS,
+  normalizeUpstreamErrorStatus,
   recordUsageLog,
   releaseStreamSlot,
   resolveResponsesUpstreamModel,
@@ -144,7 +146,10 @@ export async function POST(req: NextRequest) {
       ? body.model.trim().slice(0, 100)
       : "gpt-6.2-astra";
 
-  const { rate: activeUsdRate } = await getLiveUsdIdrRate();
+  const [{ rate: activeUsdRate }] = await Promise.all([
+    getLiveUsdIdrRate(),
+    getLivePricingMap().catch(() => null),
+  ]);
   const estimatedInputTokens = estimateResponsesInputTokens(body.input, body.instructions);
   const minRequiredIdr = estimateMinimumRequestCost(requestedModel, estimatedInputTokens, activeUsdRate);
 
@@ -244,11 +249,12 @@ export async function POST(req: NextRequest) {
     const msg = sanitizeUpstreamErrorMessage(
       String(errBody?.error?.message || errBody?.message || `Engine upstream mengembalikan status ${upstreamRes.status}.`)
     );
+    const normalized = normalizeUpstreamErrorStatus(upstreamRes.status, msg);
     return openaiError(
-      upstreamRes.status,
+      normalized.status,
       msg || `Engine upstream mengembalikan status ${upstreamRes.status}.`,
-      errBody?.error?.type || "api_error",
-      errBody?.error?.code || "upstream_error"
+      normalized.status === 503 ? normalized.openaiType : errBody?.error?.type || "api_error",
+      normalized.status === 503 ? normalized.openaiCode : errBody?.error?.code || "upstream_error"
     );
   }
 

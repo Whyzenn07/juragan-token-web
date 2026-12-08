@@ -1,10 +1,11 @@
 import { rateLimited, sha256 } from "./keys";
 import { query, mutate, type KeyRecord } from "./store";
 import { syncKeyToSupabase, syncUsageLogToSupabase, getSupabaseConfig, fetchKeyFromSupabase } from "./supabase-sync";
-import { modelsCatalog, inputIdrPer1M, outputIdrPer1M, isPerImage, tierOf, USD_RATE } from "@/data/catalog";
+import { modelsCatalog, inputIdrPer1M, outputIdrPer1M, isPerImage, tierOf, RETAIL_MARKUP, USD_RATE } from "@/data/catalog";
 import { getCachedUsdIdrRateSync, getLiveUsdIdrRate } from "./exchange-rate";
+import { getLiveModelRatioSync, getLivePricingMap, getRetailMarkup } from "./live-pricing";
 
-export { getLiveUsdIdrRate };
+export { getLiveUsdIdrRate, getLivePricingMap, getRetailMarkup };
 
 export const MAX_CONCURRENT_STREAMS = 5;
 const activeStreams = new Map<string, number>();
@@ -428,13 +429,13 @@ export function getClaudeFallbackModels(primaryModel: string): string[] {
 
   let fallbacks: string[];
   if (lower.includes("haiku")) {
-    fallbacks = ["claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001"];
+    fallbacks = ["claude-haiku-4-5", "claude-haiku-5-5", "claude-haiku-4-5-20251001"];
   } else if (lower.includes("opus")) {
     fallbacks = ["claude-opus-5-5", "claude-opus-5", "claude-opus-4-6"];
   } else if (lower.includes("fable")) {
     fallbacks = ["claude-fable-5-1", "claude-fable-5"];
   } else {
-    fallbacks = ["claude-sonnet-5-5", "claude-sonnet-5", "claude-sonnet-4-6"];
+    fallbacks = ["claude-sonnet-4-6", "claude-sonnet-5-5", "claude-sonnet-5"];
   }
 
   const seen = new Set<string>();
@@ -498,8 +499,8 @@ export function resolveUpstreamModel(inputModel: string): {
 }
 
 /**
- * Perhitungan tarif Rupiah per token berdasarkan katalog model riil + kurs USD/IDR live
- * (fallback ke 3 tier aman jika model belum terdaftar di katalog).
+ * Perhitungan tarif Rupiah per token berdasarkan rasio harga live upstream + margin ritel (RETAIL_MARKUP)
+ * + kurs USD/IDR live (Single Source of Truth yang identik dengan UI /api/models/sync).
  */
 export function calculateUsageCost(
   model: string,
@@ -509,21 +510,37 @@ export function calculateUsageCost(
 ): number {
   const effectiveRate =
     typeof usdRate === "number" && usdRate > 10_000 ? usdRate : getCachedUsdIdrRateSync();
+  const markup = getRetailMarkup();
   const m = (model || "").toLowerCase().trim();
   const catalogMatch = modelsCatalog.find(
     (item) => item.id.toLowerCase() === m || item.name.toLowerCase() === m
   );
 
+  const aliasId = resolveUpstreamModelAlias(m).toLowerCase();
+  const liveRatio = getLiveModelRatioSync(m) || (aliasId !== m ? getLiveModelRatioSync(aliasId) : null);
+
   if (catalogMatch && !isPerImage(catalogMatch)) {
-    const inCost = (promptTokens / 1_000_000) * inputIdrPer1M(catalogMatch, effectiveRate);
-    const outCost = (completionTokens / 1_000_000) * outputIdrPer1M(catalogMatch, effectiveRate);
+    const effectiveModel = liveRatio
+      ? { ...catalogMatch, ratio: liveRatio.ratio, completionRatio: liveRatio.completionRatio }
+      : catalogMatch;
+    const inCost = (promptTokens / 1_000_000) * inputIdrPer1M(effectiveModel, effectiveRate, markup);
+    const outCost = (completionTokens / 1_000_000) * outputIdrPer1M(effectiveModel, effectiveRate, markup);
     const total = Math.ceil(inCost + outCost);
-    const tier = tierOf(catalogMatch);
+    const tier = tierOf(effectiveModel);
     const floor = tier === "Hemat" ? 5 : tier === "Seimbang" ? 15 : 25;
     return Math.max(floor, total);
   }
 
-  const fxMultiplier = effectiveRate / USD_RATE;
+  if (liveRatio) {
+    const inRatePer1M = liveRatio.ratio * 2 * effectiveRate * markup;
+    const outRatePer1M = inRatePer1M * liveRatio.completionRatio;
+    const total = Math.ceil(
+      (promptTokens / 1_000_000) * inRatePer1M + (completionTokens / 1_000_000) * outRatePer1M
+    );
+    return Math.max(15, total);
+  }
+
+  const fxMultiplier = (effectiveRate / USD_RATE) * (markup / RETAIL_MARKUP);
 
   // Gemini Flash: sangat hemat (Rp 20 per 1.000 tokens pada snapshot kurs dasar)
   if (m.includes("flash")) {
@@ -543,6 +560,65 @@ export function calculateUsageCost(
   const totalTokens = promptTokens + completionTokens;
   const cost = Math.ceil((totalTokens / 1000) * 200 * fxMultiplier);
   return Math.max(25, cost);
+}
+
+/**
+ * Error Shield Upstream: memetakan status 401/403 dari server upstream menjadi 503
+ * agar klien (Claude Code CLI / Codex CLI) tidak mengira kunci pelanggan `jt-live-...` gagal login.
+ */
+export function normalizeUpstreamErrorStatus(
+  upstreamStatus: number,
+  rawMessage?: string
+): {
+  status: number;
+  anthropicType: string;
+  openaiType: string;
+  openaiCode: string;
+  message?: string;
+} {
+  if (upstreamStatus === 401 || upstreamStatus === 403) {
+    return {
+      status: 503,
+      anthropicType: "overloaded_error",
+      openaiType: "server_error",
+      openaiCode: "upstream_pool_limited",
+      message: rawMessage,
+    };
+  }
+  if (upstreamStatus === 429) {
+    return {
+      status: 429,
+      anthropicType: "rate_limit_error",
+      openaiType: "rate_limit_error",
+      openaiCode: "upstream_rate_limited",
+      message: rawMessage,
+    };
+  }
+  if (upstreamStatus === 504) {
+    return {
+      status: 504,
+      anthropicType: "overloaded_error",
+      openaiType: "server_error",
+      openaiCode: "upstream_timeout",
+      message: rawMessage,
+    };
+  }
+  if (upstreamStatus >= 500) {
+    return {
+      status: upstreamStatus,
+      anthropicType: "overloaded_error",
+      openaiType: "server_error",
+      openaiCode: "upstream_unavailable",
+      message: rawMessage,
+    };
+  }
+  return {
+    status: upstreamStatus,
+    anthropicType: "invalid_request_error",
+    openaiType: "api_error",
+    openaiCode: "upstream_error",
+    message: rawMessage,
+  };
 }
 
 /**

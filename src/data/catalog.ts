@@ -5,12 +5,12 @@ import type { Category, Provider, ModelItem, RetailPackage, PaymentMethod } from
 export const GATEWAY_ORIGIN =
   (process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app").trim().replace(/\/+$/, "");
 export const GATEWAY_BASE_URL = `${GATEWAY_ORIGIN}/v1`;
-export const PRICING_SNAPSHOT_DATE = "4 Nov 2026";
+export const PRICING_SNAPSHOT_DATE = "8 Des 2026";
 
-/** Kurs Realtime USD/IDR (Rp 18.134 per 4 Nov 2026). */
+/** Kurs Realtime USD/IDR (Rp 18.134 per snapshot dasar). */
 export const USD_RATE = 18_134;
-/** Pengali harga jual ritel terhadap harga gateway. 1 = dijual sama dengan harga gateway. Diatur pemilik. */
-export const RETAIL_MARKUP = 1;
+/** Pengali harga jual ritel default (+25% di atas modal live upstream). Dapat ditimpa env RETAIL_MARKUP. */
+export const RETAIL_MARKUP = 1.25;
 
 /** Asumsi satu "jawaban": pertanyaan beserta konteks ~1.500 token, jawaban ~800 token. */
 export const ANSWER_INPUT_TOKENS = 1_500;
@@ -43,7 +43,7 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar"],
     endpoints: ["openai", "anthropic"],
     contextTokens: 1_000_000,
-    ratio: 5.0,
+    ratio: 4.0,
     completionRatio: 5,
     featured: true
   },
@@ -55,7 +55,7 @@ export const modelsCatalog: ModelItem[] = [
     description: "Pilihan ideal untuk tugas coding sehari-hari dan otomatisasi CLI dengan latensi lebih rendah serta efisiensi token yang tinggi.",
     inputs: ["teks", "gambar"],
     endpoints: ["openai", "anthropic"],
-    ratio: 1.75,
+    ratio: 1.0,
     completionRatio: 5,
     featured: true
   },
@@ -90,8 +90,8 @@ export const modelsCatalog: ModelItem[] = [
     description: "Generasi baru efisiensi OpenAI untuk respons kilat, chatbot interaktif, dan parsing payload data terstruktur.",
     inputs: ["teks", "gambar"],
     endpoints: ["openai", "anthropic"],
-    ratio: 0.15,
-    completionRatio: 5,
+    ratio: 0.125,
+    completionRatio: 8,
     featured: true
   },
   {
@@ -114,7 +114,7 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar", "PDF"],
     endpoints: ["anthropic", "openai"],
     contextTokens: 200_000,
-    ratio: 5.0,
+    ratio: 4.0,
     completionRatio: 5,
     featured: true
   },
@@ -127,7 +127,7 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar", "PDF"],
     endpoints: ["anthropic", "openai"],
     contextTokens: 200_000,
-    ratio: 4.5,
+    ratio: 5.0,
     completionRatio: 5,
     featured: true
   },
@@ -140,7 +140,7 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar", "PDF"],
     endpoints: ["anthropic", "openai"],
     contextTokens: 1_000_000,
-    ratio: 3.5,
+    ratio: 2.0,
     completionRatio: 5,
     featured: true
   },
@@ -153,7 +153,7 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar", "PDF"],
     endpoints: ["anthropic", "openai"],
     contextTokens: 200_000,
-    ratio: 1.75,
+    ratio: 1.0,
     completionRatio: 5,
     featured: true
   },
@@ -165,7 +165,7 @@ export const modelsCatalog: ModelItem[] = [
     description: "Generasi 5.5 teringan Anthropic: penalaran cepat generasi terbaru dengan kecepatan streaming instan dan gaya bahasa cerdas.",
     inputs: ["teks", "gambar"],
     endpoints: ["anthropic", "openai"],
-    ratio: 0.45,
+    ratio: 0.05,
     completionRatio: 5,
     featured: true
   },
@@ -193,6 +193,30 @@ export const modelsCatalog: ModelItem[] = [
     completionRatio: 5
   },
   {
+    id: "claude-opus-4-6",
+    name: "Claude Opus 4.6",
+    providerId: "anthropic",
+    category: "Ngoding",
+    description: "Model flagship Anthropic untuk refactoring kompleks, desain arsitektur jangka panjang, dan sesi Claude Code CLI berdurasi panjang.",
+    inputs: ["teks", "gambar", "PDF"],
+    endpoints: ["anthropic", "openai"],
+    contextTokens: 200_000,
+    ratio: 2.5,
+    completionRatio: 5
+  },
+  {
+    id: "claude-haiku-4-5",
+    name: "Claude Haiku 4.5",
+    providerId: "anthropic",
+    category: "Chat Hemat",
+    description: "Model helper resmi yang cepat dan hemat untuk subagent pencarian file, ringkasan konteks, dan tugas latar belakang Claude Code CLI.",
+    inputs: ["teks", "gambar"],
+    endpoints: ["anthropic", "openai"],
+    contextTokens: 200_000,
+    ratio: 0.5,
+    completionRatio: 5
+  },
+  {
     id: "gemini-4-carbon",
     name: "Gemini 4 Carbon",
     providerId: "google",
@@ -201,7 +225,7 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar", "PDF"],
     endpoints: ["openai"],
     contextTokens: 1_000_000,
-    ratio: 1.5,
+    ratio: 2.0,
     completionRatio: 5,
     featured: true
   },
@@ -213,7 +237,7 @@ export const modelsCatalog: ModelItem[] = [
     description: "Frontier generasi ke-4 Google DeepMind untuk reasoning tingkat tinggi dan pemecahan algoritma rumit.",
     inputs: ["teks", "gambar", "PDF"],
     endpoints: ["openai"],
-    ratio: 1.75,
+    ratio: 1.0,
     completionRatio: 5,
     featured: true
   },
@@ -252,8 +276,8 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar", "PDF"],
     endpoints: ["openai"],
     contextTokens: 1_000_000,
-    ratio: 0.12,
-    completionRatio: 5,
+    ratio: 0.125,
+    completionRatio: 6,
     featured: true
   },
   {
@@ -314,8 +338,8 @@ export const modelsCatalog: ModelItem[] = [
     description: "Versi pro tingkat lanjut DeepSeek untuk penulisan aplikasi fullstack, integrasi database, dan penyelesaian error pelik.",
     inputs: ["teks"],
     endpoints: ["openai"],
-    ratio: 0.28,
-    completionRatio: 4,
+    ratio: 0.665,
+    completionRatio: 3.008,
     featured: true
   },
   {
@@ -326,8 +350,8 @@ export const modelsCatalog: ModelItem[] = [
     description: "Memberikan rasio performa-terhadap-harga terbaik di kelasnya, mendekati skor model frontier dengan biaya API yang jauh lebih murah.",
     inputs: ["teks"],
     endpoints: ["openai"],
-    ratio: 0.04,
-    completionRatio: 4,
+    ratio: 0.143,
+    completionRatio: 3.997,
     featured: true
   },
   {
@@ -530,8 +554,8 @@ export const modelsCatalog: ModelItem[] = [
     inputs: ["teks", "gambar"],
     endpoints: ["openai"],
     contextTokens: 1_000_000,
-    ratio: 0.95,
-    completionRatio: 4.5,
+    ratio: 1.43,
+    completionRatio: 5,
     featured: true
   },
   {
@@ -587,8 +611,8 @@ export const modelsCatalog: ModelItem[] = [
     description: "Model reasoning MiniMax dengan optimasi koding untuk frontend React, API backend, dan SQL queries.",
     inputs: ["teks"],
     endpoints: ["openai"],
-    ratio: 0.35,
-    completionRatio: 4.5
+    ratio: 0.15,
+    completionRatio: 4
   },
   {
     id: "minimax-m2.7-pro",
@@ -692,8 +716,8 @@ export const modelsCatalog: ModelItem[] = [
     description: "Versi flagship Zhipu AI untuk pemahaman kontekstual luas, sintesis dokumen kompleks, dan penalaran logika tingkat tinggi.",
     inputs: ["teks"],
     endpoints: ["openai"],
-    ratio: 0.7,
-    completionRatio: 3.143,
+    ratio: 0.6,
+    completionRatio: 3.483,
     featured: true
   },
   {
@@ -704,8 +728,8 @@ export const modelsCatalog: ModelItem[] = [
     description: "Model generasi GLM 5.3 paling gesit dari Zhipu AI. Jawaban singkat padat dengan efisiensi biaya tertinggi.",
     inputs: ["teks"],
     endpoints: ["openai"],
-    ratio: 0.0375,
-    completionRatio: 3.333,
+    ratio: 0.06,
+    completionRatio: 3.483,
     featured: true
   },
   {
@@ -757,20 +781,20 @@ export const modelsCatalog: ModelItem[] = [
 
 // Turunan harga. Semua angka dihitung dari rasio gateway agar tidak ada harga yang diketik manual.
 
-export const inputIdrPer1M = (m: ModelItem, rate = USD_RATE) => m.ratio * 2 * rate * RETAIL_MARKUP;
-export const outputIdrPer1M = (m: ModelItem, rate = USD_RATE) => inputIdrPer1M(m, rate) * m.completionRatio;
-export const perImageIdr = (m: ModelItem, rate = USD_RATE) => (m.perImageUsd ?? 0) * rate * RETAIL_MARKUP;
+export const inputIdrPer1M = (m: ModelItem, rate = USD_RATE, markup = RETAIL_MARKUP) => m.ratio * 2 * rate * markup;
+export const outputIdrPer1M = (m: ModelItem, rate = USD_RATE, markup = RETAIL_MARKUP) => inputIdrPer1M(m, rate, markup) * m.completionRatio;
+export const perImageIdr = (m: ModelItem, rate = USD_RATE, markup = RETAIL_MARKUP) => (m.perImageUsd ?? 0) * rate * markup;
 export const isPerImage = (m: ModelItem) => m.perImageUsd !== undefined;
 
 /** Biaya satu jawaban (atau satu gambar) dalam rupiah. */
-export const unitCostIdr = (m: ModelItem, rate = USD_RATE) =>
+export const unitCostIdr = (m: ModelItem, rate = USD_RATE, markup = RETAIL_MARKUP) =>
   isPerImage(m)
-    ? perImageIdr(m, rate)
-    : (ANSWER_INPUT_TOKENS * inputIdrPer1M(m, rate) + ANSWER_OUTPUT_TOKENS * outputIdrPer1M(m, rate)) / 1_000_000;
+    ? perImageIdr(m, rate, markup)
+    : (ANSWER_INPUT_TOKENS * inputIdrPer1M(m, rate, markup) + ANSWER_OUTPUT_TOKENS * outputIdrPer1M(m, rate, markup)) / 1_000_000;
 
 /** Berapa jawaban (atau gambar) yang didapat dari sejumlah rupiah. */
-export const unitsForBudget = (m: ModelItem, budgetIdr = BUDGET_SAMPLE_IDR, rate = USD_RATE) =>
-  Math.floor(budgetIdr / unitCostIdr(m, rate));
+export const unitsForBudget = (m: ModelItem, budgetIdr = BUDGET_SAMPLE_IDR, rate = USD_RATE, markup = RETAIL_MARKUP) =>
+  Math.floor(budgetIdr / unitCostIdr(m, rate, markup));
 
 export type Tier = "Hemat" | "Seimbang" | "Premium";
 
