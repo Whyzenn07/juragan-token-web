@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "juragan-token-gateway",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-08",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "UPSTREAM_ENGINE_URL": "https://api.tokotokenai.com/v1",
+    "RETAIL_MARKUP": "1.25",
+    "PUBLIC_PORTAL_URL": "https://juragan-token-web.netlify.app/dashboard",
+    "SUPABASE_URL": "https://nzcblpzianzbgbwglhxc.supabase.co"
+  }
+  // Secrets wajib (pasang via `wrangler secret put` atau Cloudflare Dashboard -> Settings -> Variables and Secrets):
+  // - SUPABASE_SECRET_KEY        (Service Role / Secret key Supabase `public.keys` & RPC `deduct_token_balance`)
+  // - UPSTREAM_ENGINE_KEY        (Master API Key `sk-...` upstream engine)
+  // Secrets opsional:
+  // - GEMINI_API_KEY             (Google AI Studio direct fallback untuk /v1beta)
+  // - ANTHROPIC_BACKUP_BASE_URL  (Opsional, default https://api.anthropic.com/v1)
+  // - ANTHROPIC_BACKUP_API_KEY   (Opsional kunci cadangan Claude)
+  // - ANTHROPIC_BACKUP_MODEL     (Opsional model override cadangan)
+  // - UPSTREAM_MODEL_ALIAS_JSON  (Opsional JSON alias model tambahan)
+}

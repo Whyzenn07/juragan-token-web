@@ -256,6 +256,7 @@ export async function POST(req: NextRequest) {
         const isRetryable =
           res.status === 503 ||
           res.status === 502 ||
+          res.status === 529 ||
           res.status === 404 ||
           res.status === 500 ||
           res.status === 429 ||
@@ -272,6 +273,7 @@ export async function POST(req: NextRequest) {
         lastStatus === 503 ||
         lastStatus === 502 ||
         lastStatus === 504 ||
+        lastStatus === 529 ||
         lastStatus === 429 ||
         lastStatus === 500 ||
         lastStatus === 404 ||

@@ -1,7 +1,7 @@
 # Product Requirement Document (PRD): Juragantoken
 
-**Versi Dokumen:** 4.6.4  
-**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Full Codex `/v1/responses` & Claude Code Compatibility, Live Pricing Parity (`RETAIL_MARKUP`), Error Shield `403→503`, Enterprise B2B & Production Hardened  
+**Versi Dokumen:** 4.6.5  
+**Status:** Living Document / Streamlined Company Profile, Self-Service Customer Portal, Zero-Friction Workbench, Dedicated Cloudflare Workers Streaming Gateway (`v4.6.5`), Full Codex `/v1/responses` & Claude Code Compatibility, Live Pricing Parity (`RETAIL_MARKUP`), Error Shield `403→503`, Enterprise B2B & Production Hardened  
 **Tanggal Pembaruan:** 8 Desember 2026  
 **Platform:** Web Application (Next.js 16.4.6 App Router, React 19, TypeScript, Vanilla CSS + Responsive Flexbox, Supabase Cloud, Netlify Hosting)  
 **Entitas Resmi:** PT Rejeki Digital Cemerlang  
@@ -704,7 +704,7 @@ Untuk menggantikan teks memuat statis dan memberikan umpan balik visual kelas fi
 
 ---
 
-## 19. Struktur Folder Proyek (`v4.6.4`)
+## 19. Struktur Folder Proyek (`v4.6.5`)
 
 ```text
 juragan-token-web/
@@ -790,6 +790,12 @@ juragan-token-web/
     ├── setup_all.sql                             # Bundel SQL lengkap siap tempel di Supabase SQL Editor
     ├── seed.sql                                  # Data awal opsional pengujian
     └── migrations/                               # 8 berkas migrasi inkremental (20261102 – 20261202)
+
+workers/                                          # Proxy inferensi edge bebas timeout (Cloudflare Workers)
+└── ai-gateway/
+    ├── wrangler.jsonc                            # Konfigurasi Worker, bindings & observability traces
+    ├── README.md                                 # Panduan instalasi secrets & uji healthcheck Worker
+    └── src/index.mjs                             # Streaming SSE pass-through <2ms CPU & billing Supabase RPC
 ```
 
 ---
@@ -854,6 +860,57 @@ Audit transaksi sesi Claude Code nyata (`713.297` token mentah / 24 giliran) ser
    - **`/api/v1/chat/completions`:** Menambahkan timeout header awal `25s` (`AbortController`), menagih & mencatat log dengan `requestedModel` agar konsisten dengan pre-check saldo, serta membersihkan sisa URL supplier pada pesan fallback error `502`.
    - **`/api/v1beta/models/[...slug]`:** Membuat aksi `:countTokens` gratis tanpa memotong saldo IDR, mengganti URL top-up lawas menjadi `getPublicPortalUrl()`, menerapkan `normalizeUpstreamErrorStatus()` (`401`/`403` $\rightarrow$ `503`), serta mengurai `usageMetadata` secara akurat dari stream SSE Gemini alih-alih menghitung karakter JSON mentah.
    - **`/docs#model-tarif` & `ModelDetailModal`:** Menyinkronkan tabel tarif `/docs` langsung ke `/api/models/sync`, menampilkan kolom `Tarif input / 1k` + `Tarif output / 1k` beserta kurs live, melengkapi atribut `id`/`name` pada input, serta memperbarui instruksi `ANTHROPIC_AUTH_TOKEN` (Claude Code) & `wire_api = "responses"` (Codex CLI) di `ModelDetailModal`.
+
+---
+
+## 22. Pembaruan `v4.6.5` — Dedicated Cloudflare Workers Streaming AI Gateway & Retry HTTP `529`
+
+### 22.1 Akar Masalah Sesi Panjang (`Connection lost mid-response` & `529 Overloaded`)
+1. **Batas Keras Serverless Netlify Free (`~26–30 detik`):** Fungsi Netlify (`___netlify-server-handler`) memutus koneksi HTTP secara paksa melewati ~26–30 detik eksekusi. Saat model flagship seperti **Claude Opus 5.5** menjalankan *extended thinking* atau analisis repositori multi-file dalam 1 giliran panjang, stream SSE terputus (`Connection lost mid-response`), walaupun request singkat (`7–11 detik`) berjalan mulus.
+2. **Error HTTP `529` Upstream:** Ketika pool Anthropic upstream mengembalikan kode resmi `529 Overloaded`, daftar `isRetryable` di [`src/app/api/v1/messages/route.ts`](../src/app/api/v1/messages/route.ts) sebelumnya belum memasukkan `529` sehingga failover otomatis ke kandidat lain / backup belum terpicu.
+
+### 22.2 Arsitektur Solusi Permanen (`workers/ai-gateway/`)
+Menempatkan proxy khusus streaming AI pada **Cloudflare Workers** (`juragan-token-gateway`), terpisah dari aplikasi web & portal Next.js di Netlify namun tetap membaca dan memotong saldo **database Supabase yang sama**:
+
+- **URL Worker Live:** `https://juragan-token-gateway.juragantoken-gw.workers.dev`
+- **Tanpa Batas Durasi Streaming (Unlimited Wall-Clock):** Koneksi SSE untuk `/v1/messages`, `/v1/responses`, `/v1/chat/completions`, dan `/v1beta/models/*` tetap terbuka selama upstream mengirim byte tanpa diputus pada detik ke-26.
+- **Pass-Through `< 2ms` CPU (`createLowCpuMeteredStream`):** Menggunakan `TransformStream` yang langsung meneruskan byte stream ke klien tanpa mem-parse JSON per chunk, menyimpan hanya ring buffer `head 4 KB` + `tail 8 KB` untuk membaca `usage` saat stream selesai via `ctx.waitUntil(deductAndLogUsage(...))` (aman untuk batas `10ms CPU / 100.000 req/hari` Cloudflare Free Plan).
+- **Kesesuaian Tarif & Keamanan 1:1:** Menggunakan SHA-256 Web Crypto + lookup `public.keys` + Enterprise IP Whitelist + Live USD/IDR + Live Upstream Pricing + *Sentinel Guard* + `RETAIL_MARKUP = 1.25` + Error Shield `401/403 → 503` + retry **`529`**.
+
+### 22.3 Langkah Aktivasi Cloudflare Worker Gateway
+1. **Pasang 2 Secret Wajib di Cloudflare Dashboard:**
+   - Buka **Cloudflare Dashboard → Workers & Pages → `juragan-token-gateway` → Settings → Variables and Secrets → Add Secret**:
+     - `SUPABASE_SECRET_KEY` *(salin nilainya dari Netlify Env / Supabase Dashboard proyek `nzcblpzianzbgbwglhxc`)*
+     - `UPSTREAM_ENGINE_KEY` *(salin nilainya dari Netlify Env Master Key `sk-...`)*
+   - *(Opsional)* Tambahkan `GEMINI_API_KEY` atau `ANTHROPIC_BACKUP_BASE_URL` / `ANTHROPIC_BACKUP_API_KEY` / `ANTHROPIC_BACKUP_MODEL` bila memakai fallback eksternal.
+2. **Verifikasi Kesiapan Endpoint `/health`:**
+   ```powershell
+   node -e "fetch('https://juragan-token-gateway.juragantoken-gw.workers.dev/health').then(r=>r.text()).then(console.log)"
+   ```
+   Pastikan `"supabase": true` dan `"upstream": true`. *(Catatan Windows 10: gunakan Node.js `fetch()` saat verifikasi manual ke `*.workers.dev` karena `curl.exe` Schannel bawaan Windows 10 dapat menolak TLS `*.workers.dev`, sedangkan Node.js, Claude Code CLI, dan Codex CLI berjalan normal).*
+3. **Arahkan Klien CLI ke Gateway Worker (Tanpa Batas 26 Detik):**
+   - **Claude Code CLI (`~/.claude/settings.json`):** Ganti `ANTHROPIC_BASE_URL` menjadi `"https://juragan-token-gateway.juragantoken-gw.workers.dev"` (dengan `ANTHROPIC_SMALL_FAST_MODEL` menggunakan `"claude-opus-5-5"` atau model Anthropic aktif agar *classifier* internal berjalan).
+   - **OpenAI Codex CLI (`~/.codex/config.toml`):** Ganti `base_url` menjadi `"https://juragan-token-gateway.juragantoken-gw.workers.dev/v1"` (`wire_api = "responses"`).
+
+### 22.4 Strategi Infrastruktur \$0/Bulan (Bootstrap) & Resilience Hardening (Paket A)
+
+Untuk target operasional **biaya tetap infrastruktur \$0/bulan** sebelum skala penuh, arsitektur Juragan Token mempertahankan stack gratis (**Netlify Free** untuk Web/Portal + **Supabase Free** untuk DB/Auth + **Cloudflare Workers Free** `100.000` req/hari untuk Streaming Gateway + **Gmail SMTP**), sementara saldo Master Key upstream dikelola memakai pola **Prepaid Working Capital** (uang deposit user diputar menjadi stok token upstream dengan margin `+25%`). Upgrade opsional (**Cloudflare Workers Paid \$5/bln**, **Custom Domain `api.juragantoken.id`**, dan secret **`ANTHROPIC_BACKUP_API_KEY`**) ditunda hingga trafik berbayar / kontrak SLA Enterprise membutuhkannya.
+
+Agar Cloudflare Workers Free Plan (`10ms` CPU cap) mampu melayani sesi panjang Claude Code multi-user & subagent paralel secara stabil, [`workers/ai-gateway/src/index.mjs`](../workers/ai-gateway/src/index.mjs) telah diperkuat dengan **Paket A Resilience Hardening**:
+
+1. **Direct Alias & Cross-Family Fallback (`Sonnet`/`Haiku` $\rightarrow$ `claude-opus-5`):** Mengarahkan `claude-opus-5-5` langsung ke channel aktif `claude-opus-5` (menghapus hop gagal `503`), serta menjadikan `400 (model not available)` bersifat *retryable* dan menempatkan `claude-opus-5` sebagai fallback terakhir bagi `claude-sonnet-*`, `claude-haiku-*`, dan `claude-fable-*` sehingga subagent/classifier tetap jalan saat pool Sonnet/Haiku upstream sedang kosong.
+2. **Adaptive `max_tokens` Retry pada `403` Pre-Hold:** Jika upstream menolak dengan `403` (*pre-authorization quota* NewAPI), `handleMessages` otomatis mencoba ulang bertahap (`16384` $\rightarrow$ `8192` $\rightarrow$ `4096` dengan backoff `350ms`) sembari menyesuaikan/menghapus `thinking.budget_tokens` via `buildAdjustedAnthropicBody()` dan menandai respons dengan header `x-juragan-adaptive-max-tokens`.
+3. **Zero-Copy Ring-Buffer Stream & Keep-Alive `ping` 20 Detik:** Mengganti decoding/concat per-chunk dengan ring-buffer `Uint8Array` (`headChunks` `4 KB` + `tailChunks` `12 KB`, decode sekali di `flush()`) dan membaca token estimasi dari panjang raw payload (`rawText.length / 4`) tanpa re-`JSON.stringify`, menjaga CPU Worker di kisaran `< 5ms`, disertai heartbeat resmi `event: ping` setiap `20 detik` saat stream diam agar *extended thinking* `> 1–30 menit` tidak terputus idle timeout.
+4. **Cached `/v1/messages/count_tokens`:** Menyimpan cache 1 jam (`countTokensUnsupportedUntil`) ketika upstream mengembalikan `501`/`404`/`405`, sehingga panggilan `/count_tokens` berikutnya dilayani lokal dalam `< 5ms` (`x-juragan-token-count-source: local-estimate-cached`).
+5. **Cache-Aware `minIdr` Pre-Check:** Menghitung pre-check saldo awal `/v1/messages` dengan faktor *prompt caching* (`0.25x` estimasi input, tetap menjaga *floor* minimum model) agar sesi panjang tidak ditolak `402` terlalu dini.
+
+**Mode Permission Claude Code yang Disarankan:**
+- **Manual Permission (`default`):** `claude --model claude-opus-5-5 --permission-mode default` (konfirmasi per tool, tanpa panggilan classifier tambahan).
+- **Otomatis Full Access (`bypassPermissions`):** `claude --model claude-opus-5-5 --permission-mode bypassPermissions` (eksekusi otonom penuh tanpa hambatan auto-classifier LLM di setiap aksi).
+- **Auto Mode (`auto`):** Memanfaatkan fallback `Sonnet`/`Haiku` $\rightarrow$ `claude-opus-5` dan `/count_tokens` instan agar subagent dan *safety classifier* tetap berjalan lancar.
+
+*(Catatan: Gateway internal Next.js di [`src/app/api/v1/messages/route.ts`](../src/app/api/v1/messages/route.ts) tetap dipertahankan sebagai cadangan standar dan telah diperbarui agar mendukung retry otomatis saat menerima status HTTP `529`.)*
+
 
 
 
