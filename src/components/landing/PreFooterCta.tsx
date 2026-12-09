@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { GATEWAY_BASE_URL } from "@/data/catalog";
 import { buildWhatsappUrl, WHATSAPP_DISPLAY } from "@/lib/site-config";
 
 type PreFooterCtaProps = {
@@ -8,10 +9,7 @@ type PreFooterCtaProps = {
 };
 
 export function PreFooterCta({ onOpenBalanceModal }: PreFooterCtaProps) {
-  const gatewayHostPath = `${(process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "")}/v1`;
+  const gatewayHostPath = GATEWAY_BASE_URL.replace(/^https?:\/\//i, "");
 
   const waUrl = buildWhatsappUrl(
     "Halo Tim Juragantoken, saya ingin berkonsultasi mengenai rekomendasi model AI dan uji coba endpoint gateway."

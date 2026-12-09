@@ -83,7 +83,7 @@ function PaymentDestinationBox({
 
   return (
     <div className="usr-pay-dest-card" role="region" aria-label="Tujuan Pembayaran">
-      <div className="usr-pay-dest-top">
+      <div className={`usr-pay-dest-top ${dest.isQris && dest.qrisImageUrl ? "is-qris" : ""}`}>
         {dest.isQris && dest.qrisImageUrl && (
           <div className="usr-qris-real-box">
             <button
@@ -119,14 +119,10 @@ function PaymentDestinationBox({
           </div>
         )}
         <div className="usr-pay-dest-head">
-          <span
-            className={`usr-pay-mode-pill ${
-              dest.accountMode === "temporary" ? "is-temporary" : "is-official"
-            }`}
-          >
-            {dest.accountMode === "temporary"
-              ? "REKENING UJI COBA / SEMENTARA"
-              : "TUJUAN PEMBAYARAN RESMI"}
+          <span className="usr-pay-dest-kicker">
+            {dest.accountMode === "official"
+              ? "Tujuan Pembayaran Resmi"
+              : "Metode Pembayaran Terverifikasi"}
           </span>
           <strong>{dest.title}</strong>
           <small>{dest.channel}</small>
@@ -165,10 +161,10 @@ function PaymentDestinationBox({
             <code className="usr-pay-code">{displayedCodeValue}</code>
             <button
               type="button"
-              className="usr-mini-copy-btn"
+              className={`usr-mini-copy-btn ${copiedTag === "pay-code" ? "is-copied" : ""}`}
               onClick={() => onCopy("pay-code", displayedCodeValue)}
             >
-              {copiedTag === "pay-code" ? "Tersalin" : "Salin"}
+              {copiedTag === "pay-code" ? "Tersalin ✓" : "Salin"}
             </button>
           </div>
         </div>
@@ -181,16 +177,18 @@ function PaymentDestinationBox({
             <strong className="usr-pay-amount">{formatIdr(safeAmount)}</strong>
             <button
               type="button"
-              className="usr-mini-copy-btn"
+              className={`usr-mini-copy-btn ${copiedTag === "pay-amount" ? "is-copied" : ""}`}
               onClick={() => onCopy("pay-amount", String(safeAmount))}
             >
-              {copiedTag === "pay-amount" ? "Tersalin" : "Salin"}
+              {copiedTag === "pay-amount" ? "Tersalin ✓" : "Salin"}
             </button>
           </div>
         </div>
       </div>
 
-      <p className="usr-pay-dest-hint">{displayedHint}</p>
+      <div className="usr-pay-dest-foot">
+        <p className="usr-pay-dest-hint">{displayedHint}</p>
+      </div>
 
       {qrisZoomOpen && dest.qrisImageUrl && (
         <div

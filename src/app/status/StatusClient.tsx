@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { GATEWAY_ORIGIN } from "@/data/catalog";
 import { StatusPageSkeleton } from "@/components/ui/LoadingPrimitives";
 
 type HealthState = {
@@ -104,10 +105,7 @@ export function StatusClient() {
     };
   }, [checkLiveStatus]);
 
-  const publicGatewayHost = (process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
-    .trim()
-    .replace(/^https?:\/\//i, "")
-    .replace(/\/+$/, "");
+  const publicGatewayHost = GATEWAY_ORIGIN.replace(/^https?:\/\//i, "");
 
   const services = [
     {

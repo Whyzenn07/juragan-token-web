@@ -11,6 +11,7 @@
   },
   "vars": {
     "UPSTREAM_ENGINE_URL": "https://api.tokotokenai.com/v1",
+    "UPSTREAM_MAX_TOKENS_CAP": "8192",
     "RETAIL_MARKUP": "1.25",
     "PUBLIC_PORTAL_URL": "https://juragan-token-web.netlify.app/dashboard",
     "SUPABASE_URL": "https://nzcblpzianzbgbwglhxc.supabase.co"

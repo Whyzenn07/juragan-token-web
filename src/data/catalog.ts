@@ -1,9 +1,14 @@
 export * from "@/types";
 import type { Category, Provider, ModelItem, RetailPackage, PaymentMethod } from "@/types";
 
-/** Gateway produksi. Menggunakan domain publik terkonfigurasi. */
+/** Gateway inferensi AI produksi (Cloudflare Workers Streaming Gateway, bebas timeout 26 detik). */
 export const GATEWAY_ORIGIN =
-  (process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app").trim().replace(/\/+$/, "");
+  (
+    process.env.NEXT_PUBLIC_GATEWAY_ORIGIN ||
+    "https://juragan-token-gateway.juragantoken-gw.workers.dev"
+  )
+    .trim()
+    .replace(/\/+$/, "");
 export const GATEWAY_BASE_URL = `${GATEWAY_ORIGIN}/v1`;
 export const PRICING_SNAPSHOT_DATE = "8 Des 2026";
 

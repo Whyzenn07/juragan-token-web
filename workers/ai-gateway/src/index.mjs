@@ -463,12 +463,36 @@ function createLowCpuMeteredStream(upstreamBody, ctx, onFinalize, enableAnthropi
   let totalBytes = 0;
   let lastChunkAt = Date.now();
   let pingTimer = null;
+  let finalized = false;
+  let atFrameBoundary = true;
+  let b0 = 0;
+  let b1 = 0;
+  let b2 = 0;
+  let b3 = 0;
+
+  const finalizeOnce = () => {
+    if (finalized) return;
+    finalized = true;
+    if (pingTimer) {
+      clearInterval(pingTimer);
+      pingTimer = null;
+    }
+    if (totalBytes > 0) {
+      ctx.waitUntil(
+        (async () => {
+          const headStr = decodeChunkSlice(headChunks, 0).slice(0, 4096);
+          const tailStr = decodeChunkSlice(tailChunks, 8192);
+          await onFinalize(`${headStr}\n${tailStr}`, totalBytes);
+        })()
+      );
+    }
+  };
 
   const ts = new TransformStream({
     start(controller) {
       if (enableAnthropicPing) {
         pingTimer = setInterval(() => {
-          if (Date.now() - lastChunkAt >= 18000) {
+          if (Date.now() - lastChunkAt >= 18000 && atFrameBoundary) {
             try {
               controller.enqueue(ANTHROPIC_PING_BYTES);
               lastChunkAt = Date.now();
@@ -488,6 +512,20 @@ function createLowCpuMeteredStream(upstreamBody, ctx, onFinalize, enableAnthropi
       if (len > 0) {
         lastChunkAt = Date.now();
         totalBytes += len;
+        if (len >= 4) {
+          b0 = chunk[len - 4];
+          b1 = chunk[len - 3];
+          b2 = chunk[len - 2];
+          b3 = chunk[len - 1];
+        } else {
+          for (let i = 0; i < len; i++) {
+            b0 = b1;
+            b1 = b2;
+            b2 = b3;
+            b3 = chunk[i];
+          }
+        }
+        atFrameBoundary = (b2 === 10 && b3 === 10) || (b0 === 13 && b1 === 10 && b2 === 13 && b3 === 10);
         if (headBytes < 4096) {
           const take = Math.min(len, 4096 - headBytes);
           headChunks.push(take === len ? chunk : chunk.subarray(0, take));
@@ -501,29 +539,14 @@ function createLowCpuMeteredStream(upstreamBody, ctx, onFinalize, enableAnthropi
       }
     },
     flush() {
-      if (pingTimer) {
-        clearInterval(pingTimer);
-        pingTimer = null;
-      }
-      ctx.waitUntil(
-        (async () => {
-          const headStr = decodeChunkSlice(headChunks, 0).slice(0, 4096);
-          const tailStr = decodeChunkSlice(tailChunks, 8192);
-          await onFinalize(`${headStr}\n${tailStr}`, totalBytes);
-        })()
-      );
+      finalizeOnce();
     },
   });
 
   upstreamBody
     .pipeTo(ts.writable)
-    .catch(() => undefined)
-    .finally(() => {
-      if (pingTimer) {
-        clearInterval(pingTimer);
-        pingTimer = null;
-      }
-    });
+    .catch(() => finalizeOnce())
+    .finally(() => finalizeOnce());
   return ts.readable;
 }
 
@@ -564,7 +587,7 @@ async function handleMessages(request, env, ctx, url) {
     env
   );
   if (!auth.ok) {
-    const t = auth.status === 402 ? "insufficient_quota" : auth.status === 403 ? "permission_error" : "authentication_error";
+    const t = auth.status === 402 ? "insufficient_quota" : auth.status === 403 ? "permission_error" : auth.status >= 500 ? "api_error" : "authentication_error";
     return anthropicError(auth.status, t, auth.error);
   }
 
@@ -603,6 +626,11 @@ async function handleMessages(request, env, ctx, url) {
   const normalizedMaxTokens = typeof body.max_tokens === "number" && Number.isFinite(body.max_tokens)
     ? Math.min(Math.max(1, Math.round(body.max_tokens)), 64000)
     : 4096;
+  const primaryCapRaw = Number(env.UPSTREAM_MAX_TOKENS_CAP || 8192);
+  const primaryCap = Number.isFinite(primaryCapRaw) && primaryCapRaw >= 1024
+    ? Math.min(Math.round(primaryCapRaw), 64000)
+    : 8192;
+  const primaryInitialMaxTokens = Math.min(normalizedMaxTokens, primaryCap);
   const upstreamModel = resolveUpstreamModelAlias(requestedModel, env);
   const candidates = getClaudeFallbackModels(upstreamModel);
   const anthropicVersion = request.headers.get("anthropic-version") || "2023-06-01";
@@ -631,11 +659,14 @@ async function handleMessages(request, env, ctx, url) {
         const res = await fetch(`${engineUrl}/messages${url.search || ""}`, {
           method: "POST",
           headers,
-          body: JSON.stringify(buildAdjustedAnthropicBody(body, candidate, normalizedMaxTokens)),
+          body: JSON.stringify(buildAdjustedAnthropicBody(body, candidate, primaryInitialMaxTokens)),
         });
         if (res.ok) {
           upstreamRes = res;
           usedModel = candidate;
+          if (primaryInitialMaxTokens < normalizedMaxTokens) {
+            usedAdaptiveCap = primaryInitialMaxTokens;
+          }
           break;
         }
         lastStatus = res.status;
@@ -646,7 +677,7 @@ async function handleMessages(request, env, ctx, url) {
         lastType = errJson?.error?.type || errJson?.type || "api_error";
 
         if (res.status === 403 && isQuota) {
-          const adaptiveCaps = [16384, 8192, 4096].filter((cap) => cap < normalizedMaxTokens);
+          const adaptiveCaps = [8192, 4096, 2048].filter((cap) => cap < primaryInitialMaxTokens);
           for (const cap of adaptiveCaps) {
             await sleep(350);
             const retryRes = await fetch(`${engineUrl}/messages${url.search || ""}`, {
@@ -785,7 +816,10 @@ async function handleCountTokens(request, env, url) {
     request.headers.get("cf-connecting-ip"),
     env
   );
-  if (!auth.ok) return anthropicError(auth.status, "authentication_error", auth.error);
+  if (!auth.ok) {
+    const t = auth.status === 402 ? "insufficient_quota" : auth.status === 403 ? "permission_error" : auth.status >= 500 ? "api_error" : "authentication_error";
+    return anthropicError(auth.status, t, auth.error);
+  }
 
   let rawText = "";
   let body;
@@ -994,18 +1028,80 @@ async function handleGeminiNative(request, env, ctx, url) {
     return geminiError(503, "UNAVAILABLE", "UPSTREAM_ENGINE_KEY / GEMINI_API_KEY belum dikonfigurasi.");
   }
 
-  const targetModel = resolveUpstreamModelAlias(requestedModel, env);
-  const targetUrl = geminiKey && requestedModel.toLowerCase().includes("gemini")
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${requestedModel}:${action}${url.search || ""}`
-    : `${engineOrigin}/v1beta/models/${targetModel}:${action}${url.search || ""}`;
-  const reqHeaders = geminiKey && requestedModel.toLowerCase().includes("gemini")
-    ? { "Content-Type": "application/json", "x-goog-api-key": geminiKey }
-    : { "Content-Type": "application/json", Authorization: `Bearer ${engineKey}`, "x-goog-api-key": engineKey };
+  const forwardParams = new URLSearchParams(url.searchParams);
+  forwardParams.delete("key");
+  const cleanSearch = forwardParams.toString() ? `?${forwardParams.toString()}` : "";
 
-  const upstreamRes = await fetch(targetUrl, { method: "POST", headers: reqHeaders, body: JSON.stringify(body) });
-  if (!upstreamRes.ok) {
-    const norm = normalizeUpstreamErrorStatus(upstreamRes.status);
-    return geminiError(norm.status, norm.status === 503 ? "UNAVAILABLE" : "INTERNAL", `Engine Gemini status ${upstreamRes.status}.`);
+  const targetModel = resolveUpstreamModelAlias(requestedModel, env);
+  const attempts = [];
+  if (geminiKey && requestedModel.toLowerCase().includes("gemini")) {
+    attempts.push({
+      route: "gemini-direct",
+      url: `https://generativelanguage.googleapis.com/v1beta/models/${requestedModel}:${action}${cleanSearch}`,
+      headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey },
+      timeoutMs: 0,
+    });
+  }
+  if (engineKey) {
+    attempts.push({
+      route: "primary",
+      url: `${engineOrigin}/v1beta/models/${targetModel}:${action}${cleanSearch}`,
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${engineKey}`, "x-goog-api-key": engineKey },
+      timeoutMs: 10000,
+    });
+  }
+
+  let upstreamRes = null;
+  let usedRoute = "primary";
+  let lastErrStatus = 502;
+  let lastNetError = false;
+  const serializedBody = JSON.stringify(body);
+
+  const fetchAttempt = async (attempt) => {
+    const ac = attempt.timeoutMs > 0 ? new AbortController() : null;
+    const timer = ac ? setTimeout(() => ac.abort(), attempt.timeoutMs) : null;
+    try {
+      return await fetch(attempt.url, {
+        method: "POST",
+        headers: attempt.headers,
+        body: serializedBody,
+        ...(ac ? { signal: ac.signal } : {}),
+      });
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  };
+
+  for (let i = 0; i < attempts.length; i++) {
+    const attempt = attempts[i];
+    try {
+      let res = await fetchAttempt(attempt);
+      if (!res.ok && attempt.route === "gemini-direct" && (res.status === 503 || res.status === 429)) {
+        await sleep(400);
+        res = await fetchAttempt(attempt);
+      }
+      if (res.ok) {
+        upstreamRes = res;
+        usedRoute = attempt.route;
+        lastNetError = false;
+        break;
+      }
+      lastErrStatus = res.status;
+      lastNetError = false;
+      const retryable = [404, 429].includes(res.status) || res.status >= 500;
+      if (!retryable) break;
+    } catch {
+      lastErrStatus = 504;
+      lastNetError = true;
+    }
+  }
+
+  if (!upstreamRes) {
+    if (lastNetError) {
+      return geminiError(504, "DEADLINE_EXCEEDED", "Koneksi engine Gemini melambat/timeout.");
+    }
+    const norm = normalizeUpstreamErrorStatus(lastErrStatus);
+    return geminiError(norm.status, norm.status === 503 ? "UNAVAILABLE" : "INTERNAL", `Engine Gemini status ${lastErrStatus}.`);
   }
 
   if (action === "streamGenerateContent" && upstreamRes.body) {
@@ -1033,11 +1129,17 @@ async function handleGeminiNative(request, env, ctx, url) {
         "Cache-Control": "no-cache",
         "x-juragan-gateway": "cloudflare-workers",
         "x-juragan-model": requestedModel,
+        "x-juragan-upstream-route": usedRoute,
       },
     });
   }
 
-  const data = await upstreamRes.json();
+  let data;
+  try {
+    data = await upstreamRes.json();
+  } catch {
+    return geminiError(502, "INTERNAL", "Respons engine Gemini tidak valid.");
+  }
   if (!isCount) {
     const inTok = data?.usageMetadata?.promptTokenCount || estIn;
     const outTok = data?.usageMetadata?.candidatesTokenCount || 32;
@@ -1053,7 +1155,11 @@ async function handleGeminiNative(request, env, ctx, url) {
       costIdr,
     }));
   }
-  return jsonResponse(data, 200, { "x-juragan-gateway": "cloudflare-workers", "x-juragan-model": requestedModel });
+  return jsonResponse(data, 200, {
+    "x-juragan-gateway": "cloudflare-workers",
+    "x-juragan-model": requestedModel,
+    "x-juragan-upstream-route": usedRoute,
+  });
 }
 
 export default {

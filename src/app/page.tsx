@@ -29,6 +29,7 @@ import {
   Category,
   categories,
   compatibleApps,
+  GATEWAY_BASE_URL,
   inputIdrPer1M,
   isPerImage,
   ModelItem,
@@ -1481,7 +1482,7 @@ export default function Home() {
                 </summary>
                 <div className="faq-answer">
                   <p>
-                    <b>Ya, 1 saldo &amp; 1 API Key berlaku untuk seluruh 100+ model AI.</b> Cukup pasang Base URL (<code>https://juragan-token-web.netlify.app/v1</code>) dan kunci <code>jt-live-...</code>, lalu ganti parameter <code>model</code> kapan saja tanpa mengubah SDK atau membeli paket terpisah per model.
+                    <b>Ya, 1 saldo &amp; 1 API Key berlaku untuk seluruh 100+ model AI.</b> Cukup pasang Base URL (<code>{GATEWAY_BASE_URL}</code>) dan kunci <code>jt-live-...</code>, lalu ganti parameter <code>model</code> kapan saja tanpa mengubah SDK atau membeli paket terpisah per model.
                   </p>
                 </div>
               </details>

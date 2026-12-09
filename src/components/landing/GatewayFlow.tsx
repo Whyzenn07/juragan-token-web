@@ -1,6 +1,7 @@
 "use client";
 
 import { ProviderLogo } from "@/components/ui/ProviderLogo";
+import { GATEWAY_BASE_URL } from "@/data/catalog";
 
 const ENDPOINT_PROVIDERS = [
   { provider: "anthropic", title: "Anthropic Claude", sub: "Fable 5.2 · Opus 5.5 · Sonnet 5.5" },
@@ -10,9 +11,7 @@ const ENDPOINT_PROVIDERS = [
 ];
 
 export function GatewayFlow() {
-  const gatewayBaseUrl = `${(process.env.NEXT_PUBLIC_APP_URL || "https://juragan-token-web.netlify.app")
-    .trim()
-    .replace(/\/+$/, "")}/v1`;
+  const gatewayBaseUrl = GATEWAY_BASE_URL;
 
   return (
     <section className="jt-section" id="cara-kerja" aria-labelledby="workflow-heading">
